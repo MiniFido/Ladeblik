@@ -6,7 +6,7 @@
 <p align="center">
   <strong><a href="https://minifido.github.io/Ladeblik/">Åbn beregneren</a></strong> ·
   <a href="https://minifido.github.io/Ladeblik/?demo=1">Prøv et eksempel</a> ·
-  <a href="https://github.com/MiniFido/Ladeblik/raw/refs/heads/main/index.html">Hent til offlinebrug</a>
+  <a href="https://github.com/MiniFido/Ladeblik/releases/latest/download/Ladeblik.html">Hent til offlinebrug</a>
 </p>
 
 Hvor meget betaler du egentlig for en kWh med Clever One? Indtast dit forbrug og din regning for hver måned. Ladeblik regner din kWh-pris ud og viser, hvad det samme forbrug ville have kostet hos de udbydere, du vælger.
@@ -62,7 +62,7 @@ Lad feltet stå tomt, når et tal mangler. Skriv 0, når tallet faktisk er nul. 
 
 ## Offline og kildekode
 
-[Hent beregneren](https://github.com/MiniFido/Ladeblik/raw/refs/heads/main/index.html) og åbn filen i en moderne browser. Hvis du ser kildekoden, så vælg **Download raw file** på [filsiden](index.html). Alt til selve beregneren ligger i den ene HTML-fil.
+[Hent beregneren](https://github.com/MiniFido/Ladeblik/releases/latest/download/Ladeblik.html) og åbn den hentede HTML-fil i en moderne browser. Alt til selve beregneren ligger i den ene fil. Ved skift til en ny version kan du flytte dine tal med **Gem fil** og **Indlæs fil**. Se alle [udgivelser](https://github.com/MiniFido/Ladeblik/releases).
 
 [Se kildekode, test og vejledning til egen server](src/README.md) · [Meld en fejl eller foreslå en forbedring](https://github.com/MiniFido/Ladeblik/issues)
 
