@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090e15">
+  <meta name="description" content="Beregn din reelle pris pr. kWh med Clever, og sammenlign med andre ladeudbydere måned for måned. Dine tal bliver i browseren.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="da_DK">
+  <meta property="og:site_name" content="Ladeblik">
+  <meta property="og:title" content="Ladeblik · Kan Clever betale sig?">
+  <meta property="og:description" content="Se din egen kWh-pris, og sammenlign Clever med andre ladeudbydere måned for måned.">
+  <meta property="og:image" content="https://minifido.github.io/Ladeblik/Ladeblik.jpg">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Ladeblik – Kan Clever betale sig? En sølvgrå elbil i turkis lys.">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>Ladeblik – Sammenlign ladepriser med Clever</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="preload" href="700Bold.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="model.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <div class="logo"><img src="mark.svg" width="36" height="36" alt="">Ladeblik</div>
+      <div class="actions">
+        <button id="saved" data-action="storage" title="Sådan gemmes dine tal"></button>
+        <div class="demo-label" hidden id="demoLabel">Eksempel</div>
+        <button class="btn secondary" id="exitDemo" data-action="exit-demo" hidden>Brug egne tal</button>
+        <div class="files" id="files">
+          <button type="button" class="btn secondary" data-action="backup" title="Hent alle år i én JSON-fil"><i data-icon="download"></i>Gem fil</button>
+          <button type="button" class="btn secondary" data-action="load" title="Åbn en gemt Ladeblik-fil"><i data-icon="upload"></i>Indlæs fil</button>
+          <input type="file" id="file" hidden accept="application/json,.json">
+        </div>
+        <button data-action="help" class="icon-btn help" aria-label="Hjælp til Ladeblik" title="Hjælp"><i data-icon="help"></i></button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="demoNotice" hidden><b>Fiktive priser og forbrug.</b> Ændringer her gemmes ikke.</div>
+    <div id="storageNotice" role="status" hidden></div>
+    <div class="titlebar">
+      <h1>Ladeoversigt</h1>
+      <label class="picker years"><i data-icon="calendar"></i><select id="year" aria-label="Vælg år"></select><i data-icon="down"></i></label>
+      <button class="btn primary" data-action="add" aria-label="Tilføj udbyder"><i data-icon="plus"></i><span>Tilføj<span class="long"> udbyder</span></span></button>
+    </div>
+    <section class="summary panel" aria-label="Årets tal for Clever">
+      <picture><img src="id3.webp" alt="" fetchpriority="high"></picture>
+      <div class="metrics">
+        <div class="metric">
+          <div class="label"><i data-icon="bolt"></i>Opladet i alt</div>
+          <div class="value"><strong id="totalKwh"></strong> <span>kWh</span></div>
+          <div id="kwhNote" class="note"></div>
+        </div>
+        <div class="metric">
+          <div class="label"><i data-icon="wallet"></i>Betalt til Clever</div>
+          <div class="value"><strong id="totalBill"></strong> <span>kr.</span></div>
+          <div id="billNote" class="note"></div>
+        </div>
+        <div class="metric">
+          <div class="label"><i data-icon="gauge"></i>Gns. kWh-pris</div>
+          <div class="value"><strong id="average"></strong> <span>kr./kWh</span></div>
+          <div id="avgNote" class="note"></div>
+        </div>
+      </div>
+      <div id="mobileNote"></div>
+    </section>
+    <div class="dashboard">
+      <section id="sheet" class="panel" aria-labelledby="tableTitle">
+        <div class="panel-title">
+          <h2 id="tableTitle">Månedsoversigt</h2>
+          <div id="providerChoice"></div>
+        </div>
+        <div id="tableSlot"></div>
+        <div id="monthNote"></div>
+      </section>
+      <aside>
+        <section class="panel chart" aria-labelledby="graphTitle">
+          <div class="panel-title">
+            <h2 id="graphTitle">Forbrug</h2>
+            <label class="picker metric-choice">
+              <select id="measure" aria-label="Vis i grafen">
+                <option value="kwh">kWh</option>
+                <option value="bill">kr.</option>
+                <option value="price">kr./kWh</option>
+              </select><i data-icon="down"></i>
+            </label>
+          </div>
+          <div id="plot"></div>
+          <div id="legend"></div>
+        </section>
+        <section class="panel compare" id="comparison" aria-label="Sammenligning"></section>
+      </aside>
+    </div>
+    <footer>
+      <span id="privacy"><i data-icon="lock"></i>Dine tal gemmes kun i denne browser.</span>
+      <button id="dataInfo" class="text-btn" data-action="storage">Om dine data</button>
+      <button class="text-btn" data-action="sample" id="tryDemo">Prøv et eksempel</button>
+      <button class="text-btn" data-action="share" id="share" hidden><i data-icon="link"></i>Kopiér link</button>
+    </footer>
+  </main>
+  <dialog id="modal" aria-labelledby="modalHeading"></dialog>
+  <div id="toast" role="status" hidden></div>
+  <noscript>Slå JavaScript til for at bruge Ladeblik.</noscript>
+</body>
+</html>
