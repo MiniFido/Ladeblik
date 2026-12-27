@@ -25,14 +25,19 @@ const paths={
   delete:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7',
   below:'M3 5l7 7 4-4 7 9m-6 0h6v-6',
   above:'M3 18l7-7 4 4 7-9m-6 0h6v6',
-  balance:'M4 6h16m-8-3v18m-5 0h10M5 6l-4 9a5 5 0 0 0 8 0L5 6m14 0-4 9a5 5 0 0 0 8 0l-4-9M1 15h8m6 0h8'
+  balance:'M4 6h16m-8-3v18m-5 0h10M5 6l-4 9a5 5 0 0 0 8 0L5 6m14 0-4 9a5 5 0 0 0 8 0l-4-9M1 15h8m6 0h8',
+  sliders:'M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6',
+  copy:'M9 9h10q2 0 2 2v8q0 2-2 2H9q-2 0-2-2v-8q0-2 2-2M5 15H4q-2 0-2-2V5q0-2 2-2h8q2 0 2 2v1',
+  external:'M15 3h6v6M10 14 21 3M18 13v6q0 2-2 2H5q-2 0-2-2V8q0-2 2-2h6'
 };
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" class="icon i-'+name+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[name]+'"/></svg>';
 document.querySelectorAll('i[data-icon]').forEach(i=>i.outerHTML=icon(i.dataset.icon));
 const money=v=>known(v)?fmt(v)+' kr.':'–';
 const kwhText=v=>fmt(v,1,3);
 const unitText=v=>known(v)?fmt(v)+' kr./kWh':'–';
-const storageKey='ladeblik.public.1:'+location.pathname.replace(/\/index\.html$/i,'/');
+const pathPrefix=location.pathname.replace(/\/index\.html$/i,'/');
+const storageKey='ladeblik.public.1:'+pathPrefix;
+const ratesStorageKey='ladeblik.rates.1:'+pathPrefix;
 const demo=new URLSearchParams(location.search).get('demo')==='1';
 const publicPage=['https:','http:'].includes(location.protocol);
 $('share').hidden=!publicPage;
@@ -40,12 +45,82 @@ for(const id of ['saved','files','privacy','dataInfo','tryDemo']) $(id).hidden=d
 for(const id of ['demoLabel','demoNotice','exitDemo']) $(id).hidden=!demo;
 let state=demo?exampleData():seedData(), blockWrites=false, toastTimer, editingId, pendingImport=null;
 let revision=null, writeIssue=false;
+
+function loadEmbeddedRates(){
+  try{
+    const el=$('embeddedRates');
+    if(el && el.textContent.trim()) return readRates(el.textContent);
+  }catch{}
+  return defaultRates();
+}
+const cloneRates=r=>validateRates(JSON.parse(JSON.stringify(r)));
+let baseRates=demo?exampleRates():loadEmbeddedRates();
+let rates=cloneRates(baseRates);
+let hasLocalRates=false, adminYear=state.year;
+
+if(!demo){
+  try{
+    revision=localStorage.getItem(storageKey);
+    if(revision!==null) state=readBackup(revision);
+  }catch(e){ blockWrites=true; }
+  try{
+    const savedRates=localStorage.getItem(ratesStorageKey);
+    if(savedRates!==null){
+      rates=readRates(savedRates);
+      hasLocalRates=exportRates(rates)!==exportRates(baseRates);
+    }
+  }catch{}
+}
 const d=()=>state.years[state.year];
 const active=()=>d().providers.find(p=>p.id===d().selected);
-if(!demo) try{
-  revision=localStorage.getItem(storageKey);
-  if(revision!==null) state=readBackup(revision);
-}catch(e){ blockWrites=true; }
+const currentRatesYear=()=>rates.years[String(state.year)]||null;
+const ensureRatesYear=y=>{
+  const k=String(y);
+  if(!rates.years[k]) rates.years[k]=emptyRatesYear();
+  return rates.years[k];
+};
+function syncAdminBadge(){
+  $('adminBtn')?.classList.toggle('has-local',hasLocalRates);
+}
+function saveLocalRates(){
+  hasLocalRates=exportRates(rates)!==exportRates(baseRates);
+  syncAdminBadge();
+  if(demo) return;
+  try{
+    if(hasLocalRates) localStorage.setItem(ratesStorageKey,exportRates(rates));
+    else localStorage.removeItem(ratesStorageKey);
+  }catch{}
+}
+function detectGitHubRepo(){
+  if(rates.repo) return rates.repo;
+  const host=location.hostname.toLowerCase();
+  if(host.endsWith('.github.io')){
+    const owner=host.slice(0,-'.github.io'.length);
+    const seg=location.pathname.split('/').filter(Boolean)[0];
+    if(owner && seg) return owner+'/'+seg;
+  }
+  return '';
+}
+async function fetchRemoteRates(){
+  if(demo || !publicPage) return;
+  for(const url of ['./clever-rates.json','../clever-rates.json']){
+    try{
+      const res=await fetch(url,{cache:'no-store'});
+      if(!res.ok) continue;
+      const incoming=readRates(await res.text());
+      baseRates=incoming;
+      if(!hasLocalRates){
+        rates=cloneRates(baseRates);
+        refresh();
+      } else {
+        hasLocalRates=exportRates(rates)!==exportRates(baseRates);
+        syncAdminBadge();
+      }
+      return;
+    }catch{}
+  }
+}
+
 function save(){
   if(demo) return;
   let ok=false;
@@ -73,8 +148,13 @@ function toast(message){
   toastTimer=setTimeout(()=>$('toast').hidden=true,3500);
 }
 function rowField(i,key,type,label,unit){
-  const n=key==='rate'?active().rates[i]:d()[key][i];
-  return `<label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-type="${type}" data-key="${key}" data-index="${i}" aria-label="${esc(months[i]+' · '+label)}" value="${writeNumber(n,type)}" placeholder="–"><span>${unit}</span></label>`;
+  let n, isAuto=false;
+  if(key==='rate') n=active().rates[i];
+  else if(key==='bill'){
+    const rb=resolvedBill(d(),i,currentRatesYear());
+    n=rb.value; isAuto=rb.mode==='auto';
+  } else n=d()[key][i];
+  return `<label class="field${isAuto?' auto-field':''}"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-type="${type}" data-key="${key}" data-index="${i}" aria-label="${esc(months[i]+' · '+label)}" value="${writeNumber(n,type)}" placeholder="–"><span>${unit}</span></label>`;
 }
 const pickProvider=()=>`<label class="picker compare-choice"><select id="choose" aria-label="Sammenlign med">
   <option value="">Kun Clever</option>${d().providers.map(p=>`<option value="${p.id}"${active()===p?' selected':''}>Clever og ${esc(p.name)}</option>`).join('')}</select>${icon('down')}</label>`;
@@ -94,7 +174,7 @@ function drawTable(){
   months.map((month,i)=>`<tr>
     <th scope="row"><span class="full-month">${month}</span><span class="short-month">${month.slice(0,3)}</span></th>
     <td class="energy"><span class="mob-title">Opladet · kWh</span>${rowField(i,'kwh','kwh','Opladet i kWh','kWh')}</td>
-    <td class="paid"><span class="mob-title">Clever · kr.</span>${rowField(i,'bill','bill','Betalt til Clever i kr.','kr.')}${p?`<span class="detail" id="price${i}"></span>`:''}</td>
+    <td class="paid"><span class="mob-title">Clever · kr.</span>${rowField(i,'bill','bill','Betalt til Clever i kr.','kr.')}<span class="rate-meta" id="billMeta${i}"></span>${p?`<span class="detail" id="price${i}"></span>`:''}</td>
     ${p?`<td class="other"><span class="mob-title">${esc(p.name)} · ${rateUnit}</span>${rowField(i,'rate',p.type,p.name+' i '+rateUnit,rateUnit)}<span class="detail" id="other${i}"></span></td>
     <td class="verdict" id="diff${i}"></td>`:`<td class="result" id="price${i}"></td>`}
   </tr>`).join('')+`</tbody><tfoot id="totals"></tfoot></table>`;
@@ -110,7 +190,7 @@ function verdict(n) {
   return `<span class="outcome ${tone(n)}"><b>${money(Math.abs(n)/100)}</b> ${n>0?'billigere':'dyrere'}</span>`;
 }
 function refresh(){
-  const s=summary(d()), p=active(), c=p&&comparison(d(),p);
+  const ry=currentRatesYear(), s=summary(d(),ry), p=active(), c=p&&comparison(d(),p,ry);
   const reset=$('monthNote').querySelector('[data-action="reset"]');
   if(demo){
     reset.textContent='Gendan eksempel';
@@ -128,7 +208,25 @@ function refresh(){
   $('billNote').textContent=s.bCount?monthCount(s.bCount):'Ingen betalinger';
   $('avgNote').textContent=s.pairedK?'Baseret på '+kwhText(s.pairedK)+' kWh':'Afventer kWh og beløb';
   months.forEach((m,i)=>{
-    const price=effective(d(),i), elt=$('price'+i);
+    const rb=resolvedBill(d(),i,ry);
+    const billInput=$('tableSlot').querySelector('[data-key="bill"][data-index="'+i+'"]');
+    if(billInput){
+      if(document.activeElement!==billInput) billInput.value=writeNumber(rb.value,'bill');
+      billInput.closest('.field')?.classList.toggle('auto-field',rb.mode==='auto');
+    }
+    const meta=$('billMeta'+i);
+    if(meta){
+      if(rb.mode==='auto'){
+        const sub=ry.subscription[i], sur=ry.surcharge[i];
+        const surLabel=d().kwh[i]===0&&!known(sur)?'0,00':fmt(sur,2,4);
+        meta.innerHTML=`<span class="auto-tag" title="Automatisk beregnet ud fra abonnement og energitillæg">Auto: ${fmt(sub,0,2)} + ${surLabel} kr./kWh</span>`;
+      } else if(rb.mode==='manual' && known(rb.auto)){
+        meta.innerHTML=`<span class="manual-tag">Manuel</span><button type="button" class="auto-reset" data-action="reset-bill" data-index="${i}" title="Brug automatisk beregning (${fmt(rb.auto)} kr.)">↺ Auto</button>`;
+      } else {
+        meta.innerHTML='';
+      }
+    }
+    const price=effective(d(),i,ry), elt=$('price'+i);
     elt.innerHTML=p?unitText(price):known(price)?fmt(price)+' <span>kr.</span>':'<span class="muted">–</span>';
     if(p){
       const o=c.rows[i];
@@ -141,11 +239,13 @@ function refresh(){
     `<tr><th scope="row">I alt</th><td>${kwhText(s.kwh)} <span>kWh</span></td><td>${money(s.bills)}</td><td>${money(s.price)}</td></tr>`;
   drawComparison();
   drawGraph();
+  syncAdminBadge();
 }
 function render(persist=true){
   const y=state.year;
-  const min=Math.max(2000,Math.min(startYear-3,y-2,...Object.keys(state.years).map(Number)));
-  const max=Math.min(2100,Math.max(startYear+5,y+2,...Object.keys(state.years).map(Number)));
+  const allYears=[...Object.keys(state.years),...Object.keys(rates.years)].map(Number);
+  const min=Math.max(2000,Math.min(startYear-3,y-2,...allYears));
+  const max=Math.min(2100,Math.max(startYear+5,y+2,...allYears));
   $('year').innerHTML=Array.from({length:max-min+1},(_,i)=>'<option'+(min+i===y?' selected':'')+'>'+(min+i)+'</option>').join('');
   drawTable(); refresh(); if(persist) save();
 }
@@ -178,7 +278,8 @@ $('tableSlot').addEventListener('focusout',e=>{
     field.removeAttribute('aria-invalid');
     field.title='';
   }
-  field.value=writeNumber((key==='rate'?active().rates:d()[key])[index],type);
+  const val=key==='bill'?resolvedBill(d(),+index,currentRatesYear()).value:(key==='rate'?active().rates:d()[key])[index];
+  field.value=writeNumber(val,type);
 });
 $('tableSlot').addEventListener('keydown',e=>{
   if(!e.target.dataset.key||!['Enter','ArrowDown','ArrowUp'].includes(e.key)) return;
@@ -211,14 +312,14 @@ function graphPath(points) {
   return out;
 }
 function drawGraph(){
-  const m=$('measure').value;
+  const m=$('measure').value, ry=currentRatesYear();
   const title={kwh:'Forbrug',bill:'Betaling',price:'Pris pr. kWh'};
   $('graphTitle').textContent=title[m];
   const p=active(), second=p&&m!=='kwh';
   const unit={kwh:'kWh',price:'kr./kWh',bill:'kr.'}[m], print=v=>known(v)?(m==='kwh'?kwhText(v):fmt(v))+' '+unit:'–';
-  const datasets=[{values:months.map((_,i)=>m==='price'?effective(d(),i):d()[m][i]),label:'Clever',color:'#26d8ed'}];
+  const datasets=[{values:months.map((_,i)=>m==='price'?effective(d(),i,ry):m==='bill'?resolvedBill(d(),i,ry).value:d().kwh[i]),label:'Clever',color:'#26d8ed'}];
   if(second){
-    const c=comparison(d(),p);
+    const c=comparison(d(),p,ry);
     const values=c.rows.map(({alt},i)=>alt==null?null:m==='bill'?alt/100:d().kwh[i]>0?alt/100/d().kwh[i]:null);
     datasets.push({values,label:p.name,color:'#b298ff'});
   }
@@ -294,7 +395,7 @@ const charger=`<svg viewBox="0 0 170 142" class="charger" fill="none" aria-hidde
  <path d="M34 50h6m-3-3v6m91-25h8m-4-4v8m15 17h4m-2-2v4" stroke="#38919f"/>
 </g></svg>`;
 function drawComparison(){
-  const list=d().providers, p=active();
+  const list=d().providers, p=active(), ry=currentRatesYear();
   if(!list.length) {
     $('comparison').innerHTML=`<div class="intro">${charger}<h2>Sammenlign priser</h2>
       <p>Se, hvad dit forbrug ville koste hos en anden udbyder.</p></div>
@@ -303,7 +404,7 @@ function drawComparison(){
     return;
   }
   const rows=list.map(o=>{
-    const c=comparison(d(),o);
+    const c=comparison(d(),o,ry);
     const msg=!c.n?'Indtast priser':!c.diff?'Samme pris':money(Math.abs(c.diff)/100)+' '+(c.diff>0?'billigere':'dyrere');
     return `<div class="provider ${p===o?'selected':''}">
       <button data-action="select" data-id="${o.id}" aria-pressed="${p===o}">
@@ -314,7 +415,7 @@ function drawComparison(){
   }).join('');
   let breakdown='';
   if(p){
-    const c=comparison(d(),p);
+    const c=comparison(d(),p,ry);
     breakdown=c.n?`<div class="breakdown"><span>Clever <b>${money(c.clever/100)}</b></span><span>${esc(p.name)} <b>${money(c.alt/100)}</b></span></div><p>Kun måneder med alle tre tal tæller med.</p>`:'<p>Udfyld kWh, Clever-beløb og udbyderens pris i samme måned.</p>';
     if(p.fee) breakdown+='<p>Prisen hos '+esc(p.name)+' inkluderer '+money(p.fee)+' pr. måned i abonnement.</p>';
   }
@@ -322,7 +423,8 @@ function drawComparison(){
 }
 
 const modal=$('modal');
-function openDialog(title,content){
+function openDialog(title,content,wide=false){
+  modal.classList.toggle('wide',wide);
   modal.innerHTML=`<div class="dialog-head"><h2 id="modalHeading">${esc(title)}</h2><button class="icon-btn" data-action="close" aria-label="Luk">${icon('close',22)}</button></div>${content}`;
   if(!modal.open) modal.showModal();
   modal.scrollTop=0;
@@ -332,23 +434,174 @@ const cancel='<button class="btn secondary" type="button" data-action="close">An
 function help(){
   if(demo){
     openDialog('Prøv Ladeblik',`<div class="prose"><p>Alle tal i eksemplet er opdigtede. Prøv at ændre januars forbrug fra 300 til 200 kWh, og se forskellen.</p>
-    <p>Vælg en udbyder under Sammenligning for at skifte pristype. Skift grafen til kr./kWh for at se begge priser hen over året.</p>
-    <p>Vælg Brug egne tal for at komme tilbage til din egen oversigt. Her kan du også indlæse en fil. Eksemplet gemmer ingen ændringer.</p></div>${done}`);
+    <p>Klik på <b>Satser</b> øverst for at se admin-modulet med abonnement og energitillæg, eller klik <b>↺ Auto</b> ved en måned for at lade beløbet beregne automatisk.</p>
+    <p>Vælg Brug egne tal for at komme tilbage til din egen oversigt. Eksemplet gemmer ingen ændringer.</p></div>${done}`);
     return;
   }
   openDialog('Sådan bruger du Ladeblik',`<div class="prose">
-  <h3>Brug måneden, hvor du ladede</h3>
-  <p>Indtast kWh og hele beløbet fra Clever, inklusive abonnement og tillæg. Hvis regningen i november dækker oktober, skal beløbet stå i oktober. Tryk Enter for at gå til næste måned.</p>
-  <h3>Din pris pr. kWh</h3>
-  <p>Beløbet deles med de kWh, du har ladet. Årets gennemsnit er summen af betalingerne delt med det samlede forbrug for måneder med begge tal. Ved 0 kWh står der en streg, og betalingen indgår stadig i årets gennemsnit, hvis du har forbrug i andre måneder.</p>
+  <h3>Automatisk beregning med Clever-satser</h3>
+  <p>Indtast dit månedlige forbrug i kWh. Når der er registreret abonnement og energitillæg for måneden, beregner Ladeblik automatisk din Clever-regning som <b>abonnement + (kWh × energitillæg)</b>.</p>
+  <p>Du kan altid overskrive beløbet manuelt for en enkelt måned og klikke <b>↺ Auto</b> for at vende tilbage til den automatiske beregning.</p>
+  <h3>Admin-modul og opdatering på GitHub</h3>
+  <p>Klik på <b>Satser</b> i toppen for at redigere abonnement og energitillæg pr. måned. Ændringerne vises med det samme som forhåndsvisning i din browser. Kopiér eller download <code>clever-rates.json</code> og commit filen på GitHub for at dele opdaterede satser med alle.</p>
   <h3>Sammenlign samme forbrug</h3>
-  <p>Tilføj en udbyder i det valgte år. Angiv en kWh-pris og eventuelt et abonnement, eller vælg en fast månedspris. Du kan rette prisen i hver måned og skifte mellem udbydere i oversigten.</p>
-  <p><b class="cheaper">Grøn</b> betyder, at Clever er billigere. <b class="dearer">Rød</b> betyder, at Clever er dyrere. Sammenligningen bruger kun måneder med alle tre tal. Lad ukendte felter stå tomme, og brug 0, hvis noget er gratis.</p>
-  <h3>Fortsæt et andet år</h3>
-  <p>Vælg årstal ved siden af Ladeoversigt. Hvert år har sine egne tal og udbydere. Med Nulstil under tabellen kan du starte forfra i det valgte år.</p>
+  <p>Tilføj en udbyder i det valgte år. Angiv en kWh-pris og eventuelt et abonnement, eller vælg en fast månedspris. <b class="cheaper">Grøn</b> betyder, at Clever er billigere. <b class="dearer">Rød</b> betyder, at Clever er dyrere.</p>
   <h3>Gem og indlæs</h3>
   <p>Gem fil henter alle år som én JSON-fil. Vælg Indlæs fil for at hente dine tal tilbage. Brug Hent CSV til at åbne det valgte år i et regneark.</p>
   </div>${done}`);
+}
+function adminGitHubUrl(){
+  const repo=detectGitHubRepo();
+  if(!repo) return '';
+  return 'https://github.com/'+repo+'/edit/'+(rates.branch||'main')+'/clever-rates.json';
+}
+function adminDialog(targetYear=state.year){
+  adminYear=targetYear;
+  const ry=ensureRatesYear(adminYear);
+  const allYears=[...Object.keys(state.years),...Object.keys(rates.years)].map(Number);
+  const min=Math.max(2000,Math.min(startYear-3,adminYear-2,...allYears));
+  const max=Math.min(2100,Math.max(startYear+5,adminYear+2,...allYears));
+  const yearOpts=Array.from({length:max-min+1},(_,i)=>'<option'+(min+i===adminYear?' selected':'')+'>'+(min+i)+'</option>').join('');
+  const rows=months.map((month,i)=>`<tr>
+    <th scope="row">${month}</th>
+    <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="subscription" data-index="${i}" aria-label="${esc(month+' · Abonnement i kr./md.')}" value="${writeNumber(ry.subscription[i],'bill')}" placeholder="–"><span>kr.</span></label></td>
+    <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="surcharge" data-index="${i}" aria-label="${esc(month+' · Energitillæg i kr./kWh')}" value="${writeNumber(ry.surcharge[i],'unit')}" placeholder="–"><span>kr./kWh</span></label></td>
+  </tr>`).join('');
+  openDialog('Admin · Clever-satser',`
+    <p class="admin-lead">Redigér månedligt abonnement og energitillæg. Ændringer vises straks i beregneren og kan gemmes i <code>clever-rates.json</code> på GitHub.</p>
+    <div id="adminLocalBanner" class="admin-banner"${hasLocalRates?'':' hidden'}>
+      <span>Lokale ændringer er aktive som forhåndsvisning.</span>
+      <button type="button" class="text-btn" data-action="admin-reset">Nulstil til GitHub</button>
+    </div>
+    <div class="admin-bar">
+      <label class="picker years"><select id="adminYear" aria-label="Vælg år til satser">${yearOpts}</select>${icon('down')}</label>
+      <div class="bulk-fill">
+        <label class="field"><input id="bulkSub" inputmode="decimal" autocomplete="off" maxlength="16" type="text" placeholder="F.eks. 849" aria-label="Abonnement for hele året"><span>kr./md.</span></label>
+        <button type="button" class="btn secondary" data-action="admin-fill-sub">Udfyld hele ${adminYear}</button>
+      </div>
+    </div>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead><tr><th scope="col">Måned</th><th scope="col">Abonnement (kr./md.)</th><th scope="col">Energitillæg (kr./kWh)</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+    <div class="admin-repo">
+      <label class="input-label">GitHub-repo (valgfrit, f.eks. <code>bruger/Ladeblik</code>)
+        <input type="text" id="adminRepo" autocomplete="off" spellcheck="false" maxlength="100" value="${esc(rates.repo)}" placeholder="${esc(detectGitHubRepo()||'Auto-detekteres på GitHub Pages')}">
+      </label>
+    </div>
+    <div class="dialog-actions admin-actions">
+      <button type="button" class="btn secondary" data-action="admin-copy">${icon('copy',16)}Kopiér JSON</button>
+      <button type="button" class="btn secondary" data-action="admin-download">${icon('download',16)}Download JSON</button>
+      <a id="adminGhLink" class="btn outlined" target="_blank" rel="noopener">${icon('external',16)}Redigér på GitHub</a>
+      <button type="button" class="btn primary" data-action="close">Luk</button>
+    </div>`,true);
+
+  updateAdminMeta();
+  $('adminYear').onchange=e=>adminDialog(+e.target.value);
+  $('adminRepo').oninput=e=>{
+    const val=e.target.value.trim();
+    const ok=!val || /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(val);
+    e.target.setAttribute('aria-invalid',String(!ok));
+    if(!ok) return;
+    rates.repo=val;
+    saveLocalRates();
+    updateAdminMeta();
+  };
+  modal.querySelector('.admin-table').addEventListener('focusin',e=>{
+    if(e.target.matches('input')){ e.target.dataset.before=e.target.value; e.target.select(); }
+  });
+  modal.querySelector('.admin-table').addEventListener('input',e=>{
+    const field=e.target, kind=field.dataset.adminField;
+    if(!kind) return;
+    const type=kind==='subscription'?'bill':'unit';
+    const val=readNumber(field.value,type), bad=Number.isNaN(val);
+    field.setAttribute('aria-invalid',String(bad));
+    if(bad){ field.title=problem(type); return; }
+    field.title='';
+    ensureRatesYear(adminYear)[kind][+field.dataset.index]=val;
+    saveLocalRates();
+    updateAdminMeta();
+    if(adminYear===state.year) refresh();
+  });
+  modal.querySelector('.admin-table').addEventListener('focusout',e=>{
+    const field=e.target, kind=field.dataset.adminField;
+    if(!kind) return;
+    const type=kind==='subscription'?'bill':'unit';
+    if(field.getAttribute('aria-invalid')==='true'){
+      const original=readNumber(field.dataset.before||'',type);
+      if(!Number.isNaN(original)){
+        ensureRatesYear(adminYear)[kind][+field.dataset.index]=original;
+        saveLocalRates();
+        if(adminYear===state.year) refresh();
+      }
+      toast('Tallet blev ikke gemt. '+problem(type));
+      field.removeAttribute('aria-invalid');
+      field.title='';
+    }
+    field.value=writeNumber(ensureRatesYear(adminYear)[kind][+field.dataset.index],type);
+  });
+  modal.querySelector('.admin-table').addEventListener('keydown',e=>{
+    const kind=e.target.dataset.adminField;
+    if(!kind||!['Enter','ArrowDown','ArrowUp'].includes(e.key)) return;
+    e.preventDefault();
+    const next=+e.target.dataset.index+(e.key==='ArrowUp'||e.shiftKey?-1:1);
+    const nextField=modal.querySelector('[data-admin-field="'+kind+'"][data-index="'+next+'"]');
+    if(nextField) nextField.focus(); else e.target.blur();
+  });
+}
+function updateAdminMeta(){
+  const banner=$('adminLocalBanner');
+  if(banner) banner.hidden=!hasLocalRates;
+  const link=$('adminGhLink');
+  if(link){
+    const url=adminGitHubUrl();
+    link.href=url||'#';
+    link.classList.toggle('is-disabled',!url);
+    if(url){ link.removeAttribute('aria-disabled'); link.removeAttribute('title'); }
+    else { link.setAttribute('aria-disabled','true'); link.title='Angiv GitHub-repo ovenfor for at åbne filen direkte'; }
+  }
+}
+function adminFillSub(){
+  const input=$('bulkSub');
+  const val=readNumber(input.value,'bill');
+  if(val===null || Number.isNaN(val)){
+    toast('Skriv et gyldigt abonnementsbeløb (f.eks. 849).');
+    input.focus();
+    return;
+  }
+  const ry=ensureRatesYear(adminYear);
+  ry.subscription=Array(12).fill(val);
+  saveLocalRates();
+  modal.querySelectorAll('[data-admin-field="subscription"]').forEach((el,i)=>{
+    el.value=writeNumber(val,'bill');
+    el.removeAttribute('aria-invalid');
+  });
+  updateAdminMeta();
+  if(adminYear===state.year) refresh();
+  toast('Abonnement sat til '+fmt(val)+' kr./md. for hele '+adminYear+'.');
+}
+async function adminCopyJson(){
+  const json=exportRates(rates);
+  try{
+    await navigator.clipboard.writeText(json);
+    toast('clever-rates.json er kopieret til udklipsholderen.');
+  }catch{
+    download(json,'clever-rates.json','application/json;charset=utf-8');
+    toast('Kunne ikke kopiere automatisk – filen blev downloadet i stedet.');
+  }
+}
+function adminDownloadJson(){
+  download(exportRates(rates),'clever-rates.json','application/json;charset=utf-8');
+  toast('clever-rates.json er downloadet. Commit filen til GitHub for at dele.');
+}
+function adminResetLocal(){
+  rates=cloneRates(baseRates);
+  saveLocalRates();
+  adminDialog(adminYear);
+  refresh();
+  toast('Lokale satsændringer er nulstillet til GitHub-versionen.');
 }
 function providerForm(id){
   const original=d().providers.find(o=>o.id===id);
@@ -399,8 +652,8 @@ function providerForm(id){
     const rate=readNumber($('rate').value,type), fee=type==='unit'?readNumber($('fee').value,'bill')??0:0;
     if(Number.isNaN(rate)) return invalid('rate',problem(type));
     if(Number.isNaN(fee)) return invalid('fee',problem('bill'));
-    const rates=original&&original.type===type&&rate===null ? original.rates:emptyMonths().fill(rate);
-    const obj={id:original?.id||crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'), name,type,fee,rates};
+    const ratesList=original&&original.type===type&&rate===null ? original.rates:emptyMonths().fill(rate);
+    const obj={id:original?.id||crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'), name,type,fee,rates:ratesList};
     if(original) Object.assign(original,obj);
     else d().providers.push(obj);
     modal.close(); selectProvider(obj.id);
@@ -427,17 +680,19 @@ function csv(){
     if(typeof v==='number') return String(v).replace('.',',');
     return '"'+String(v).replace(/^[=+@\-\t\r]/,s=>"'"+s).replaceAll('"','""')+'"';
   };
-  const providers=d().providers.map(p=>({...p,calc:comparison(d(),p)}));
+  const ry=currentRatesYear();
+  const providers=d().providers.map(p=>({...p,calc:comparison(d(),p,ry)}));
   const rows=[['År','Måned','Opladet (kWh)','Betalt til Clever (kr.)','Clever (kr./kWh)',...providers.flatMap(p=>[
     p.name+(p.type==='unit'?' (kr./kWh)':' (kr./md.)'),p.name+' abonnement (kr.)',p.name+' i alt (kr.)','Besparelse med Clever ift. '+p.name+' (kr.)'])]];
   months.forEach((name,i)=>{
-    const price=effective(d(),i);
-    rows.push([state.year,name,d().kwh[i],d().bill[i],known(price)?+price.toFixed(5):null,...providers.flatMap(p=>{
+    const rb=resolvedBill(d(),i,ry);
+    const price=effective(d(),i,ry);
+    rows.push([state.year,name,d().kwh[i],rb.value,known(price)?+price.toFixed(5):null,...providers.flatMap(p=>{
       const {alt,diff}=p.calc.rows[i];
       return [p.rates[i],p.type==='unit'&&known(p.rates[i])?p.fee:null,known(alt)?alt/100:null,known(diff)?diff/100:null];
     })]);
   });
-  const s=summary(d());
+  const s=summary(d(),ry);
   rows.push([state.year,'I alt / gennemsnit',known(s.kwh)?+s.kwh.toFixed(3):null,s.bills,known(s.price)?+s.price.toFixed(5):null,...providers.flatMap(p=>[null,null,null,p.calc.n?p.calc.diff/100:null])]);
   download('\uFEFF'+rows.map(row=>row.map(csvField).join(';')).join('\r\n'),'Ladeblik-'+state.year+'.csv','text/csv;charset=utf-8');
 }
@@ -506,7 +761,7 @@ function importSelection(){
   modal.close();render();
   toast('Filen er indlæst. Du kan nu rette tallene for '+state.year+'.');
 }
-modal.addEventListener('close',()=>{pendingImport=null;});
+modal.addEventListener('close',()=>{pendingImport=null;modal.classList.remove('wide');});
 $('file').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';
   if(!file) return;
@@ -564,10 +819,20 @@ document.addEventListener('click',e=>{
     if(e.clientX<r.left||e.clientY<r.top||e.clientX>r.right||e.clientY>r.bottom) modal.close();
   }
   switch(action){
-
+    case 'admin':adminDialog(state.year);break;
+    case 'admin-fill-sub':adminFillSub();break;
+    case 'admin-copy':adminCopyJson();break;
+    case 'admin-download':adminDownloadJson();break;
+    case 'admin-reset':adminResetLocal();break;
+    case 'reset-bill':{
+      const idx=+el.dataset.index;
+      d().bill[idx]=null;
+      save();refresh();
+      break;
+    }
     case 'sample':showExample(true);break;
     case 'exit-demo':showExample(false);break;
-    case 'repeat-demo':modal.close();state=exampleData();render(false);break;
+    case 'repeat-demo':modal.close();state=exampleData();rates=exampleRates();render(false);break;
     case 'share':copyLink();break;
     case 'help':help();break;
     case 'storage':if(!demo) storageDialog();break;
@@ -602,6 +867,8 @@ if(!demo) window.addEventListener('storage',e=>{
   }catch{ blockWrites=true;save(); }
 });
 render();
+fetchRemoteRates();
+if(location.hash==='#admin') adminDialog(state.year);
 
 // A browser may restore a previous page from its back-forward cache.
 window.addEventListener('pageshow',event=>{

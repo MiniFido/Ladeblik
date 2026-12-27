@@ -3,6 +3,8 @@
 const months = ['Januar','Februar','Marts','April','Maj','Juni','Juli','August','September','Oktober','November','December'];
 const emptyMonths = () => Array(12).fill(null);
 const emptyYear = () => ({kwh:emptyMonths(), bill:emptyMonths(), providers:[], selected:null});
+const emptyRatesYear = () => ({subscription:emptyMonths(), surcharge:emptyMonths()});
+const defaultRates = () => ({version:1, repo:'', branch:'main', years:{}});
 const startYear = 2027;
 const seedData = () => ({version:1, year:startYear, years:{[startYear]:emptyYear()}});
 const hasContent = y => !!y && (y.providers.length>0 || y.kwh.some(v=>v!==null) || y.bill.some(v=>v!==null));
@@ -32,18 +34,39 @@ const cents = v => Math.round(v*100);
 const total = a => a.length ? a.reduce((acc,v)=>acc+v,0) : null;
 const known = v => v!=null;
 const monthCount = n => n+' måned'+(n===1?'':'er');
-function summary(d) {
-  const k = d.kwh.filter(known), b=d.bill.filter(known);
-  const both=d.kwh.map((v,i)=>i).filter(i=>known(d.kwh[i])&&known(d.bill[i]));
+
+// Calculate Clever One monthly bill: subscription + (kWh * surcharge), rounded once to whole øre.
+function autoBill(k, rateYear, i) {
+  if(!known(k) || !rateYear) return null;
+  const sub = rateYear.subscription?.[i];
+  const sur = rateYear.surcharge?.[i];
+  if(!known(sub)) return null;
+  if(k===0) return cents(sub)/100;
+  if(!known(sur)) return null;
+  const product = BigInt(Math.round(k*1000)) * BigInt(Math.round(sur*10000));
+  const surCents = Number((product+50000n)/100000n);
+  return (cents(sub)+surCents)/100;
+}
+function resolvedBill(d, i, rateYear=null) {
+  const auto = autoBill(d.kwh[i], rateYear, i);
+  if(known(d.bill[i])) return {value:d.bill[i], mode:'manual', auto};
+  if(known(auto)) return {value:auto, mode:'auto', auto};
+  return {value:null, mode:'empty', auto:null};
+}
+function summary(d, rateYear=null) {
+  const bills = months.map((_,i)=>resolvedBill(d,i,rateYear).value);
+  const k = d.kwh.filter(known), b=bills.filter(known);
+  const both=d.kwh.map((v,i)=>i).filter(i=>known(d.kwh[i])&&known(bills[i]));
   const pairedK=total(both.map(i=>Math.round(d.kwh[i]*1000)))/1000;
-  const pairedB=total(both.map(i=>cents(d.bill[i])));
+  const pairedB=total(both.map(i=>cents(bills[i])));
   return {
     kwh: total(k), bills:b.length?total(b.map(cents))/100:null, kCount:k.length, bCount:b.length,
     price:pairedK>0?pairedB/100/pairedK:null, pairedK, n:both.length
   };
 }
-function effective(d,i) {
-  return d.kwh[i]>0 && known(d.bill[i]) ? d.bill[i]/d.kwh[i] : null;
+function effective(d,i,rateYear=null) {
+  const b = resolvedBill(d,i,rateYear).value;
+  return d.kwh[i]>0 && known(b) ? b/d.kwh[i] : null;
 }
 // Monetary totals and differences stay in whole øre. Round each charge only once.
 function otherCost(k,rate,p) {
@@ -53,10 +76,11 @@ function otherCost(k,rate,p) {
   const product=BigInt(Math.round(k*1000))*BigInt(Math.round(rate*10000));
   return Number((product+50000n)/100000n)+cents(p.fee);
 }
-function comparison(d,p) {
+function comparison(d,p,rateYear=null) {
   const rows=d.kwh.map((k,i)=>{
     const alt=otherCost(k,p.rates[i],p);
-    const clever=known(d.bill[i]) ? cents(d.bill[i]):null;
+    const b=resolvedBill(d,i,rateYear).value;
+    const clever=known(b) ? cents(b):null;
     const diff=known(alt)&&known(clever)&&known(k) ? alt-clever:null;
     return {alt,clever,diff};
   });
@@ -65,13 +89,13 @@ function comparison(d,p) {
     clever:total(comparable.map(r=>r.clever)), diff:total(comparable.map(r=>r.diff))};
 }
 const validYear=y=>Number.isInteger(y)&&y>=2000&&y<=2100;
+function validateSeries(array,type,fail) {
+  if(!Array.isArray(array)||array.length!==12||!array.every(v=>v===null||(Number.isFinite(v)&&readNumber(v,type)===v))) fail();
+  return array.slice();
+}
 function validate(input) {
   const fail=()=>{throw new Error('Ugyldig sikkerhedskopi');};
   if(input?.version!==1||!validYear(input.year)||Array.isArray(input.years)||!input.years?.[input.year]) fail();
-  function series(array,type) {
-    if(!Array.isArray(array)||array.length!==12||!array.every(v=>v===null||(Number.isFinite(v)&&readNumber(v,type)===v))) fail();
-    return array.slice();
-  }
   const years={};
   for(const [key,data] of Object.entries(input.years)) {
     if(!validYear(+key)||String(+key)!==key||!Array.isArray(data.providers)) fail();
@@ -81,12 +105,38 @@ function validate(input) {
         typeof p.name!=='string'||!p.name.trim()||p.name.length>32||typeof p.id!=='string'||!/^[a-zA-Z0-9-]{1,60}$/.test(p.id)||
         ids.has(p.id)||names.has(p.name.toLowerCase())) fail();
       ids.add(p.id); names.add(p.name.toLowerCase());
-      return {id:p.id,name:p.name,type:p.type,fee:p.type==='unit'?p.fee:0,rates:series(p.rates,p.type)};
+      return {id:p.id,name:p.name,type:p.type,fee:p.type==='unit'?p.fee:0,rates:validateSeries(p.rates,p.type,fail)};
     });
-    years[key]={kwh:series(data.kwh,'kwh'),bill:series(data.bill,'bill'),providers,
+    years[key]={kwh:validateSeries(data.kwh,'kwh',fail),bill:validateSeries(data.bill,'bill',fail),providers,
       selected:ids.has(data.selected)?data.selected:null};
   }
   return {version:1,year:input.year,years};
+}
+function validateRates(input) {
+  const fail=()=>{throw new Error('Ugyldig satsfil');};
+  if(!input || typeof input!=='object' || input.version!==1 || !input.years || typeof input.years!=='object' || Array.isArray(input.years)) fail();
+  const repo = input.repo==null ? '' : String(input.repo).trim();
+  if(repo && !/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(repo)) fail();
+  const branch = input.branch==null || !String(input.branch).trim() ? 'main' : String(input.branch).trim();
+  if(!/^[a-zA-Z0-9._\/-]+$/.test(branch)) fail();
+  const years={};
+  for(const [key,data] of Object.entries(input.years)) {
+    if(!validYear(+key)||String(+key)!==key||!data||typeof data!=='object') fail();
+    years[key]={
+      subscription:validateSeries(data.subscription,'bill',fail),
+      surcharge:validateSeries(data.surcharge,'unit',fail)
+    };
+  }
+  return {version:1, repo, branch, years};
+}
+function readRates(text) {
+  return validateRates(JSON.parse(text.replace(/^\uFEFF/,'')));
+}
+function exportRates(current) {
+  const clean = validateRates(current);
+  const sortedYears = {};
+  for(const k of Object.keys(clean.years).sort((a,b)=>Number(a)-Number(b))) sortedYears[k] = clean.years[k];
+  return JSON.stringify({version:1, repo:clean.repo, branch:clean.branch, years:sortedYears}, null, 2) + '\n';
 }
 // Read the original Ladeblik JSON format. Import only years chosen by the visitor.
 function readBackup(text){
@@ -121,4 +171,19 @@ function exampleData(){
   y.selected=y.providers[0].id;
   return data;
 }
-if(typeof module!=='undefined') module.exports={exampleData,readBackup,exportBackup,mergeYears,clearYear,hasContent,summary,comparison,cents,otherCost,readNumber,writeNumber,seedData,effective,emptyYear,validate,fmt};
+function exampleRates(){
+  return validateRates({
+    version:1, repo:'', branch:'main',
+    years:{
+      [startYear]:{
+        subscription:Array(12).fill(849),
+        surcharge:[0.17,0.12,0.14,0.08,0.10,0.12,0.13,0.08,0.11,0.14,0.14,0.18]
+      }
+    }
+  });
+}
+if(typeof module!=='undefined') module.exports={
+  exampleData,exampleRates,readBackup,exportBackup,mergeYears,clearYear,hasContent,summary,comparison,
+  cents,otherCost,readNumber,writeNumber,seedData,effective,emptyYear,emptyRatesYear,defaultRates,
+  validate,validateRates,readRates,exportRates,autoBill,resolvedBill,fmt
+};

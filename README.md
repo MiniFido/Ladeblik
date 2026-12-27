@@ -1,12 +1,12 @@
 <p align="center">
-  <a href="https://minifido.github.io/Ladeblik/"><img src="Ladeblik.jpg" width="720" alt="Ladeblik – Kan Clever betale sig?"></a>
+  <a href="https://wantedlange.github.io/Ladeblik/"><img src="Ladeblik.jpg" width="720" alt="Ladeblik – Kan Clever betale sig?"></a>
 </p>
 
 <h1 align="center">Ladeblik</h1>
 <p align="center">
-  <strong><a href="https://minifido.github.io/Ladeblik/">Åbn beregneren</a></strong> ·
-  <a href="https://minifido.github.io/Ladeblik/?demo=1">Prøv et eksempel</a> ·
-  <a href="https://github.com/MiniFido/Ladeblik/releases/latest/download/Ladeblik.html">Hent til offlinebrug</a>
+  <strong><a href="https://wantedlange.github.io/Ladeblik/">Åbn beregneren</a></strong> ·
+  <a href="https://wantedlange.github.io/Ladeblik/?demo=1">Prøv et eksempel</a> ·
+  <a href="https://wantedlange.github.io/Ladeblik/#admin">Admin / Satser</a>
 </p>
 
 Hvor meget betaler du egentlig for en kWh med Clever One? Indtast dit forbrug og din regning for hver måned. Ladeblik regner din kWh-pris ud og viser, hvad det samme forbrug ville have kostet hos de udbydere, du vælger.
@@ -20,6 +20,16 @@ Du kan bruge Ladeblik på mobil og computer uden at oprette en konto.
 3. Ret januars forbrug til **200 kWh**. Nu koster lynladning 700 kr., og Clever er **200 kr. dyrere**. Vælg **Brug egne tal**, når du er klar. Eksemplet gemmer ingen ændringer.
 
 [![Ladeblik med eksempeltal, månedlige prisforskelle og en graf over kWh-priser](src/ladeoversigt.jpg)](https://minifido.github.io/Ladeblik/?demo=1)
+
+## Automatisk beregning & Admin-modul (Satser)
+
+Denne fork tilføjer automatisk beregning af månedens Clever-regning ud fra månedens faste abonnement og variable energitillæg:
+
+> **Clever-regning** = Abonnement (kr./md.) + (kWh × energitillæg i kr./kWh)
+
+- **Central satsfil på GitHub:** Alle månedlige satser ligger i [`clever-rates.json`](clever-rates.json) i roden af repoet, så alle kan opdatere satserne via commit eller Pull Request på GitHub. På GitHub Pages hentes filen automatisk ved indlæsning, så opdateringer slår igennem med det samme.
+- **Manuel overskrivning:** Indtast blot dine kWh, så beregnes Clever-beløbet automatisk (markeret med `Auto`). Du kan stadig overskrive et beløb manuelt for enkelte måneder og klikke **↺ Auto** for at vende tilbage.
+- **Admin-modul:** Klik på **Satser** i toppen (eller åbn `#admin`) for at redigere abonnement og energitillæg pr. år og måned, se live-forhåndsvisning i beregneren og kopiere/downloade den opdaterede `clever-rates.json` eller åbne filen direkte til redigering på GitHub.
 
 ## Brug dine egne tal
 

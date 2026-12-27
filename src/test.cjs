@@ -4,8 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  seedData, exampleData, emptyYear, hasContent, readNumber, comparison,
-  summary, effective, readBackup, exportBackup, clearYear, mergeYears, otherCost
+  seedData, exampleData, emptyYear, emptyRatesYear, hasContent, readNumber, comparison,
+  summary, effective, readBackup, exportBackup, clearYear, mergeYears, otherCost,
+  autoBill, resolvedBill, readRates, exportRates, validateRates
 } = require('./model.js');
 const build = require('./build.cjs');
 
@@ -97,4 +98,50 @@ test('HTML-filen matcher kildekoden og indeholder sine egne ressourcer', () => {
   assert.equal((html.match(/<script>/g)||[]).length,2);
   assert.match(html,/data:image\/webp;base64/);
   assert.match(html,/SIL OPEN FONT LICENSE/i);
+  assert.match(html,/id="embeddedRates"/);
+});
+
+test('Automatisk beregning ud fra abonnement og energitillæg samt manuel overskrivning', () => {
+  const ry = emptyRatesYear();
+  ry.subscription[0] = 799;
+  ry.surcharge[0] = 0.12;
+  ry.subscription[1] = 849;
+  ry.surcharge[1] = 1.35;
+  ry.subscription[2] = 849;
+  ry.surcharge[2] = null;
+
+  assert.equal(autoBill(300, ry, 0), 835);
+  assert.equal(autoBill(300, ry, 1), 1254);
+  assert.equal(autoBill(0, ry, 2), 849);
+  assert.equal(autoBill(100, ry, 2), null);
+  assert.equal(autoBill(null, ry, 0), null);
+  // Afrunding til hele øre
+  ry.surcharge[3] = 0.3333;
+  ry.subscription[3] = 799;
+  assert.equal(autoBill(10, ry, 3), 802.33);
+
+  const y = emptyYear();
+  y.kwh[0] = 300;
+  y.kwh[1] = 300;
+  y.bill[1] = 1200; // manuel overskrivning
+  assert.deepEqual(resolvedBill(y, 0, ry), { value: 835, mode: 'auto', auto: 835 });
+  assert.deepEqual(resolvedBill(y, 1, ry), { value: 1200, mode: 'manual', auto: 1254 });
+  assert.equal(summary(y, ry).bills, 2035);
+  assert.equal(summary(y, ry).n, 2);
+  assert.equal(effective(y, 0, ry), 835 / 300);
+
+  const p = { id: 'ok', name: 'OK', type: 'unit', fee: 0, rates: Array(12).fill(3.5) };
+  assert.equal(comparison(y, p, ry).rows[0].diff, 300 * 350 - 83500);
+});
+
+test('clever-rates.json er gyldig og kan rundtur-eksporteres', () => {
+  const raw = fs.readFileSync(path.join(__dirname, '../clever-rates.json'), 'utf8');
+  const parsed = readRates(raw);
+  assert.equal(parsed.version, 1);
+  assert.equal(parsed.years['2025'].subscription[0], 799);
+  assert.equal(parsed.years['2026'].surcharge[10], 1.35);
+  assert.equal(parsed.years['2026'].subscription[8], 849);
+  assert.deepEqual(readRates(exportRates(parsed)), parsed);
+  assert.throws(() => validateRates({ version: 2, years: {} }));
+  assert.throws(() => validateRates({ version: 1, repo: 'ugyldig', years: {} }));
 });
