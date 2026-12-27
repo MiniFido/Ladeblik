@@ -257,11 +257,11 @@ function rawMonthCell(i){
   const mp=raw.monthPublicPct[i], mpr=raw.monthPublicPrice[i];
   return `<div class="raw-cell-top"><strong id="rawRate${i}">–</strong><span class="detail" id="other${i}"></span></div>
     <div class="raw-overrides">
-      <label class="mini-field" title="Andel udeladning i ${months[i]} (tom = fælles ${fmt(raw.publicPct,0,1)} %)">
+      <label class="mini-field${known(mp)?' is-custom':''}" title="Andel udeladning i ${months[i]} (tom = fælles ${fmt(raw.publicPct,0,1)} %)">
         <input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="6" type="text" data-type="pct" data-key="rawPct" data-index="${i}" aria-label="${esc(months[i]+' · Udeladning i procent')}" value="${writeNumber(mp,'pct')}" placeholder="${fmt(raw.publicPct,0,1)}">
         <span>% ude</span>
       </label>
-      <label class="mini-field" title="Pris for udeladning i ${months[i]} (tom = fælles ${fmt(raw.publicPrice)} kr./kWh)">
+      <label class="mini-field${known(mpr)?' is-custom':''}" title="Pris for udeladning i ${months[i]} (tom = fælles ${fmt(raw.publicPrice)} kr./kWh)">
         <input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="8" type="text" data-type="unit" data-key="rawPrice" data-index="${i}" aria-label="${esc(months[i]+' · Pris for udeladning i kr./kWh')}" value="${writeNumber(mpr,'unit')}" placeholder="${fmt(raw.publicPrice,2,2)}">
         <span>kr.</span>
       </label>
@@ -482,8 +482,8 @@ $('tableSlot').addEventListener('input',e=>{
   field.setAttribute('aria-invalid',String(bad));
   if(bad) {field.title=problem(type); return;}
   field.title='';
-  if(key==='rawPct') d().raw.monthPublicPct[index]=val;
-  else if(key==='rawPrice') d().raw.monthPublicPrice[index]=val;
+  if(key==='rawPct'){ d().raw.monthPublicPct[index]=val; field.closest('.mini-field')?.classList.toggle('is-custom',known(val)); }
+  else if(key==='rawPrice'){ d().raw.monthPublicPrice[index]=val; field.closest('.mini-field')?.classList.toggle('is-custom',known(val)); }
   else {
     const series=key==='rate'?active().rates:d()[key];
     series[index]=val;

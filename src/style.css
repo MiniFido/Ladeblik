@@ -521,18 +521,22 @@ dialog.wide{width:min(calc(100% - 28px),780px)}
 .raw-tax-note{color:#8da0b4}
 .raw-pill{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:10px;font-size:.7rem;font-weight:700;background:#10303c;color:var(--cyan);vertical-align:1px}
 .add-more{margin-top:14px}
-.comparing-raw th:nth-child(4){width:27%}
-.comparing-raw th:nth-child(3){width:20%}
-.comparing-raw th:nth-child(2){width:18%}
+.comparing-raw th:first-child{width:14%}
+.comparing-raw th:nth-child(2){width:17%}
+.comparing-raw th:nth-child(3){width:19%}
+.comparing-raw th:nth-child(4){width:31%}
 .raw-cell-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;line-height:1.3}
-.raw-cell-top strong{font-size:.86rem;color:#c9b8ff;white-space:nowrap}
-.raw-cell-top .detail{margin:0;padding:0;font-size:.78rem}
-.raw-overrides{display:flex;gap:5px;margin-top:5px}
-.mini-field{display:flex;align-items:center;flex:1;min-width:0;height:27px;border:1px solid #283647;border-radius:6px;background:var(--input);padding-right:5px}
-.mini-field:focus-within{border-color:var(--cyan)}
+.raw-cell-top strong{font-size:.87rem;color:#c9b8ff;white-space:nowrap}
+.raw-cell-top .detail{margin:0;padding:0;font-size:.79rem}
+.raw-overrides{display:flex;gap:6px;margin-top:6px}
+.mini-field{display:flex;align-items:center;flex:1;min-width:0;height:31px;border:1px solid #2b3a4b;border-radius:7px;background:var(--input);padding-right:6px;transition:border-color .15s}
+.mini-field:hover{border-color:#43566d}
+.mini-field:focus-within{border-color:var(--cyan);box-shadow:0 0 0 2px #28cfe619}
+.mini-field.is-custom{border-color:#245a69;background:#0c1923}
+.mini-field.is-custom input{color:#aef2fb}
 .mini-field:has([aria-invalid=true]){border-color:var(--red)}
-.mini-field input{border:0;background:transparent;width:100%;min-width:0;height:100%;padding:0 3px 0 6px;font-size:.78rem;outline:none;color:var(--white)}
-.mini-field span{font-size:.7rem;color:#8295aa;white-space:nowrap}
+.mini-field input{border:0;background:transparent;width:100%;min-width:0;height:100%;padding:0 3px 0 8px;font-size:.82rem;outline:none;color:var(--white)}
+.mini-field span{font-size:.73rem;color:#8fa3b8;white-space:nowrap}
 .admin-tabs{display:flex;gap:6px;margin-bottom:14px;padding:4px;background:var(--input);border:1px solid var(--border);border-radius:11px}
 .admin-tabs button{flex:1;height:34px;border-radius:8px;font-size:.86rem;color:var(--muted);font-weight:700}
 .admin-tabs button[aria-selected=true]{background:#173542;color:var(--cyan)}

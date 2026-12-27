@@ -26,7 +26,7 @@ const defaultRaw = () => ({
   monthPublicPct:emptyMonths(),
   monthPublicPrice:emptyMonths()
 });
-const emptyYear = () => ({kwh:emptyMonths(), bill:emptyMonths(), providers:[], selected:null, plan:'box', raw:defaultRaw()});
+const emptyYear = () => ({kwh:emptyMonths(), bill:emptyMonths(), providers:[], selected:RAW_ID, plan:'box', raw:defaultRaw()});
 const emptyRatesYear = () => ({
   subscription:emptyMonths(),
   subscriptionNoBox:emptyMonths(),
