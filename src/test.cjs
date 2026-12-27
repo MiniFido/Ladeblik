@@ -10,21 +10,21 @@ const {
 } = require('./model.js');
 const build = require('./build.cjs');
 
-test('2027 starter tomt, og eksemplet er en selvstændig kopi', () => {
+test('2026 starter tomt, og eksemplet er en selvstændig kopi', () => {
   const clean = seedData();
   const example = exampleData();
-  assert.equal(clean.year, 2027);
-  assert.deepEqual(Object.keys(clean.years), ['2027']);
-  assert.deepEqual(clean.years[2027],emptyYear());
-  assert.equal(hasContent(clean.years[2027]),false);
-  assert.equal(summary(clean.years[2027]).price,null);
-  example.years[2027].kwh[0] = 45;
-  assert.equal(exampleData().years[2027].kwh[0],300);
-  assert.equal(clean.years[2027].kwh[0],null);
+  assert.equal(clean.year, 2026);
+  assert.deepEqual(Object.keys(clean.years), ['2026']);
+  assert.deepEqual(clean.years[2026],emptyYear());
+  assert.equal(hasContent(clean.years[2026]),false);
+  assert.equal(summary(clean.years[2026]).price,null);
+  example.years[2026].kwh[0] = 45;
+  assert.equal(exampleData().years[2026].kwh[0],300);
+  assert.equal(clean.years[2026].kwh[0],null);
 });
 
 test('Vejledningens eksempel skifter fra 150 kr. billigere til 200 kr. dyrere', () => {
-  const y = exampleData().years[2027];
+  const y = exampleData().years[2026];
   const [unit,flat] = y.providers;
   assert.equal(summary(y).price,10660 / 3685);
   assert.equal(effective(y,0),3);
@@ -42,7 +42,7 @@ test('Gennemsnittet er vægtet. Nul og manglende tal behandles forskelligt', () 
   y.bill.splice(0,4,400,600,50,100);
   assert.equal(effective(y,2),null);
   assert.equal(summary(y).price,1050/400);
-  const p = exampleData().years[2027].providers[0];
+  const p = exampleData().years[2026].providers[0];
   p.rates[1] = null;
   assert.equal(comparison(y,p).n,2);
   assert.equal(comparison(y,p).rows[2].diff,-5000);
@@ -66,12 +66,12 @@ test('En kopi kan redigeres, gemmes og læses igen uden at erstatte andre år', 
   const copy = readBackup('\uFEFF'+exportBackup(state));
   assert.deepEqual(copy,state);
   const cleared = clearYear(state);
-  assert.equal(hasContent(cleared.years[2027]),false);
+  assert.equal(hasContent(cleared.years[2026]),false);
   assert.equal(cleared.years[2028].kwh[0],10);
   copy.years[2028].kwh[0] = 25;
-  const restored = mergeYears(cleared,copy,[2027]);
+  const restored = mergeYears(cleared,copy,[2026]);
   assert.deepEqual(restored,state);
-  restored.years[2027].providers[0].rates[4] = 3.125;
+  restored.years[2026].providers[0].rates[4] = 3.125;
   assert.deepEqual(readBackup(exportBackup(restored)),restored);
   assert.throws(()=>mergeYears(cleared,copy,[]));
   assert.throws(()=>mergeYears(cleared,copy,[2030]));
@@ -85,7 +85,7 @@ test('Ugyldige filer afvises', () => {
     y=>y.providers[1].name=y.providers[0].name
   ]) {
     const data = exampleData();
-    change(data.years[2027]);
+    change(data.years[2026]);
     assert.throws(()=>readBackup(JSON.stringify(data)));
   }
 });

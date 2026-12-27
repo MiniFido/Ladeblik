@@ -1109,7 +1109,7 @@ const emptyRatesYear = () => ({
   spot:emptySpot()
 });
 const defaultRates = () => ({version:1, repo:'', branch:'main', dso:defaultDsoList(), years:{}});
-const startYear = 2027;
+const startYear = 2026;
 const seedData = () => ({version:1, year:startYear, years:{[startYear]:emptyYear()}});
 const hasContent = y => !!y && (y.providers.length>0 || y.kwh.some(v=>v!==null) || y.bill.some(v=>v!==null));
 const digits = { kwh:3, bill:2, unit:4, flat:2, pct:1 };

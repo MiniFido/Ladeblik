@@ -35,7 +35,7 @@ Denne fork tilføjer automatisk beregning af månedens Clever-regning ud fra må
 
 ## Brug dine egne tal
 
-1. **Vælg år.** Første gang starter du med en tom oversigt for 2027. Hvert år har sine egne tal og udbydere.
+1. **Vælg år.** Første gang starter du med en tom oversigt for 2026. Hvert år har sine egne tal og udbydere.
 2. **Find kWh og beløb.** Brug måneden, hvor du ladede. Medregn abonnement og eventuelle tillæg på Clever-regningen.
 3. **Tilføj en udbyder.** Vælg pris pr. kWh med eventuelt abonnement eller en fast månedspris. Udfyld hele året på én gang, eller skriv prisen måned for måned.
 4. **Se forskellen.** Grøn betyder, at Clever er billigere. Rød betyder, at Clever er dyrere. Klik på en anden udbyder for at skifte sammenligning. Grafen kan vise kWh, kr. eller kr./kWh.
