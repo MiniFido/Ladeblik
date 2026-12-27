@@ -205,3 +205,21 @@ test('Rå elpris: 00–06 spot, nettarif, tillæg, afgifter/refusion og udeladni
   assert.equal(cmp.rows[0].clever, 82900);
   assert.equal(cmp.rows[0].alt, Math.round(300 * bJanRef.blended * 100));
 });
+
+test('parseCleverSurcharges udtrækker SurchargeCleverOne korrekt fra NUXT_DATA', () => {
+  const { parseCleverSurcharges } = require('./fetch-clever.cjs');
+  const payload = [
+    'delivery_cleverdk.energy_surcharges.SurchargeCleverOne',
+    '2026-11-01',
+    1.345,
+    '2026-10-01',
+    0.619,
+    { source_full_name: 0, from: 1, value: 2 },
+    { source_full_name: 0, from: 3, value: 4 }
+  ];
+  const html = `<script id="__NUXT_DATA__">${JSON.stringify(payload)}</script>`;
+  const res = parseCleverSurcharges(html);
+  assert.equal(res['2026'][10], 1.35);
+  assert.equal(res['2026'][9], 0.62);
+  assert.equal(res['2026'][0], null);
+});
