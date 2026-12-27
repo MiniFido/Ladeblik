@@ -2,8 +2,8 @@
 
 const months = ['Januar','Februar','Marts','April','Maj','Juni','Juli','August','September','Oktober','November','December'];
 const emptyMonths = () => Array(12).fill(null);
-const emptyYear = () => ({kwh:emptyMonths(), bill:emptyMonths(), providers:[], selected:null});
-const emptyRatesYear = () => ({subscription:emptyMonths(), surcharge:emptyMonths()});
+const emptyYear = () => ({kwh:emptyMonths(), bill:emptyMonths(), providers:[], selected:null, plan:'box'});
+const emptyRatesYear = () => ({subscription:emptyMonths(), subscriptionNoBox:emptyMonths(), surcharge:emptyMonths()});
 const defaultRates = () => ({version:1, repo:'', branch:'main', years:{}});
 const startYear = 2027;
 const seedData = () => ({version:1, year:startYear, years:{[startYear]:emptyYear()}});
@@ -36,9 +36,13 @@ const known = v => v!=null;
 const monthCount = n => n+' måned'+(n===1?'':'er');
 
 // Calculate Clever One monthly bill: subscription + (kWh * surcharge), rounded once to whole øre.
-function autoBill(k, rateYear, i) {
+function subscriptionFor(rateYear, i, plan='box') {
+  if(!rateYear) return null;
+  return plan==='nobox' ? rateYear.subscriptionNoBox?.[i] : rateYear.subscription?.[i];
+}
+function autoBill(k, rateYear, i, plan='box') {
   if(!known(k) || !rateYear) return null;
-  const sub = rateYear.subscription?.[i];
+  const sub = subscriptionFor(rateYear, i, plan);
   const sur = rateYear.surcharge?.[i];
   if(!known(sub)) return null;
   if(k===0) return cents(sub)/100;
@@ -48,7 +52,7 @@ function autoBill(k, rateYear, i) {
   return (cents(sub)+surCents)/100;
 }
 function resolvedBill(d, i, rateYear=null) {
-  const auto = autoBill(d.kwh[i], rateYear, i);
+  const auto = autoBill(d.kwh[i], rateYear, i, d.plan||'box');
   if(known(d.bill[i])) return {value:d.bill[i], mode:'manual', auto};
   if(known(auto)) return {value:auto, mode:'auto', auto};
   return {value:null, mode:'empty', auto:null};
@@ -107,8 +111,10 @@ function validate(input) {
       ids.add(p.id); names.add(p.name.toLowerCase());
       return {id:p.id,name:p.name,type:p.type,fee:p.type==='unit'?p.fee:0,rates:validateSeries(p.rates,p.type,fail)};
     });
+    const plan = data.plan==null ? 'box' : data.plan;
+    if(!['box','nobox'].includes(plan)) fail();
     years[key]={kwh:validateSeries(data.kwh,'kwh',fail),bill:validateSeries(data.bill,'bill',fail),providers,
-      selected:ids.has(data.selected)?data.selected:null};
+      selected:ids.has(data.selected)?data.selected:null,plan};
   }
   return {version:1,year:input.year,years};
 }
@@ -124,6 +130,7 @@ function validateRates(input) {
     if(!validYear(+key)||String(+key)!==key||!data||typeof data!=='object') fail();
     years[key]={
       subscription:validateSeries(data.subscription,'bill',fail),
+      subscriptionNoBox:data.subscriptionNoBox==null ? emptyMonths() : validateSeries(data.subscriptionNoBox,'bill',fail),
       surcharge:validateSeries(data.surcharge,'unit',fail)
     };
   }
@@ -177,6 +184,7 @@ function exampleRates(){
     years:{
       [startYear]:{
         subscription:Array(12).fill(849),
+        subscriptionNoBox:Array(12).fill(999),
         surcharge:[0.17,0.12,0.14,0.08,0.10,0.12,0.13,0.08,0.11,0.14,0.14,0.18]
       }
     }
@@ -185,5 +193,5 @@ function exampleRates(){
 if(typeof module!=='undefined') module.exports={
   exampleData,exampleRates,readBackup,exportBackup,mergeYears,clearYear,hasContent,summary,comparison,
   cents,otherCost,readNumber,writeNumber,seedData,effective,emptyYear,emptyRatesYear,defaultRates,
-  validate,validateRates,readRates,exportRates,autoBill,resolvedBill,fmt
+  validate,validateRates,readRates,exportRates,autoBill,resolvedBill,subscriptionFor,fmt
 };

@@ -104,17 +104,23 @@ test('HTML-filen matcher kildekoden og indeholder sine egne ressourcer', () => {
 test('Automatisk beregning ud fra abonnement og energitillæg samt manuel overskrivning', () => {
   const ry = emptyRatesYear();
   ry.subscription[0] = 799;
+  ry.subscriptionNoBox[0] = 899;
   ry.surcharge[0] = 0.12;
   ry.subscription[1] = 849;
+  ry.subscriptionNoBox[1] = 999;
   ry.surcharge[1] = 1.35;
   ry.subscription[2] = 849;
+  ry.subscriptionNoBox[2] = 999;
   ry.surcharge[2] = null;
 
-  assert.equal(autoBill(300, ry, 0), 835);
-  assert.equal(autoBill(300, ry, 1), 1254);
-  assert.equal(autoBill(0, ry, 2), 849);
-  assert.equal(autoBill(100, ry, 2), null);
-  assert.equal(autoBill(null, ry, 0), null);
+  assert.equal(autoBill(300, ry, 0, 'box'), 835);
+  assert.equal(autoBill(300, ry, 0, 'nobox'), 935);
+  assert.equal(autoBill(300, ry, 1, 'box'), 1254);
+  assert.equal(autoBill(300, ry, 1, 'nobox'), 1404);
+  assert.equal(autoBill(0, ry, 2, 'box'), 849);
+  assert.equal(autoBill(0, ry, 2, 'nobox'), 999);
+  assert.equal(autoBill(100, ry, 2, 'box'), null);
+  assert.equal(autoBill(null, ry, 0, 'box'), null);
   // Afrunding til hele øre
   ry.surcharge[3] = 0.3333;
   ry.subscription[3] = 799;
@@ -125,6 +131,9 @@ test('Automatisk beregning ud fra abonnement og energitillæg samt manuel oversk
   y.kwh[1] = 300;
   y.bill[1] = 1200; // manuel overskrivning
   assert.deepEqual(resolvedBill(y, 0, ry), { value: 835, mode: 'auto', auto: 835 });
+  y.plan = 'nobox';
+  assert.deepEqual(resolvedBill(y, 0, ry), { value: 935, mode: 'auto', auto: 935 });
+  y.plan = 'box';
   assert.deepEqual(resolvedBill(y, 1, ry), { value: 1200, mode: 'manual', auto: 1254 });
   assert.equal(summary(y, ry).bills, 2035);
   assert.equal(summary(y, ry).n, 2);

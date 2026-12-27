@@ -461,6 +461,8 @@ footer{column-gap:18px}
 }
 
 /* Auto-calculated Clever bill & Admin module */
+.plan-choice .i-bolt{position:absolute;left:11px;pointer-events:none;color:var(--cyan);width:16px}
+.plan-choice select{padding-left:34px;font-weight:700}
 #adminBtn{height:40px;padding-inline:14px;font-size:.89rem;gap:8px;position:relative}
 #adminBtn .icon{color:#92ddea;width:16px;height:16px}
 #adminBtn.has-local:after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 0 2px #121b26}
@@ -472,25 +474,28 @@ footer{column-gap:18px}
 .manual-tag{color:#9cabbc}
 .auto-reset{font-size:.74rem;color:var(--cyan);padding:1px 6px;border-radius:5px;background:#102a36;border:1px solid #225463;gap:3px}
 .auto-reset:hover{background:#153848;color:#9cf5ff}
-dialog.wide{width:min(calc(100% - 28px),680px)}
+dialog.wide{width:min(calc(100% - 28px),780px)}
 .admin-lead{margin:0 0 14px;font-size:.9rem}
 .admin-lead code,.admin-repo code,.prose code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;background:#0c1520;border:1px solid #253444;border-radius:5px;padding:1px 5px;color:#bdeef6}
 .admin-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;margin-bottom:14px;border-radius:10px;background:#102a36;border:1px solid #245b6c;color:#bceff7;font-size:.86rem}
 .admin-banner .text-btn{margin:0;font-size:.85rem;font-weight:700}
-.admin-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.bulk-fill{display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end;min-width:220px}
-.bulk-fill .field{height:38px;margin:0;max-width:170px}
+.admin-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.bulk-fill{display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end;flex-wrap:wrap;min-width:220px}
+.bulk-kind{height:38px;font-size:.86rem}
+.bulk-fill .field{height:38px;margin:0;max-width:145px}
 .bulk-fill .btn{height:38px;padding-inline:13px;font-size:.86rem}
 .admin-table-wrap{max-height:44vh;overflow-y:auto;border:1px solid var(--border);border-radius:12px;background:var(--input)}
-.admin-table{width:100%;table-layout:fixed;font-size:.89rem}
-.admin-table thead th{padding:10px 12px;font-size:.82rem;background:#16202d}
-.admin-table th:first-child{width:24%;padding-left:14px}
-.admin-table th:nth-child(2){width:38%}
-.admin-table th:nth-child(3){width:38%;text-align:left;padding-right:14px}
-.admin-table td{padding:6px 10px}
+.admin-table{width:100%;table-layout:fixed;font-size:.88rem}
+.admin-table thead th{padding:10px 10px;font-size:.81rem;background:#16202d}
+.admin-table th:first-child{width:19%;padding-left:14px}
+.admin-table th:nth-child(2){width:27%}
+.admin-table th:nth-child(3){width:27%}
+.admin-table th:nth-child(4){width:27%;text-align:left;padding-right:14px}
+.admin-table td{padding:6px 8px}
 .admin-table tr>:last-child{text-align:left;padding-right:14px}
 .admin-table .field{height:35px;margin:0;max-width:none;background:#101924}
-.admin-table .field>input{font-size:.92rem;padding-left:10px}
+.admin-table .field>input{font-size:.9rem;padding-left:9px}
+.admin-table .field>span{padding-right:8px;font-size:.78rem}
 .admin-repo{margin-top:14px}
 .admin-repo input{display:block;width:100%;height:38px;margin-top:6px;padding:0 12px;border:1px solid #344556;border-radius:9px;background:var(--input);color:var(--white);font-size:.9rem}
 .admin-repo input:focus{border-color:var(--cyan);outline:0}
@@ -500,16 +505,21 @@ dialog.wide{width:min(calc(100% - 28px),680px)}
 .admin-actions a.btn.outlined{width:auto}
 .admin-actions a.is-disabled{opacity:.48;pointer-events:none}
 @media(max-width:710px){
+  .titlebar{flex-wrap:wrap}
+  .plan-choice{height:34px}
+  .plan-choice select{padding-inline:10px 28px;font-size:.86rem}
+  .plan-choice .i-bolt{display:none}
+  .plan-choice .i-down{right:7px}
   #adminBtn{height:36px;padding:0 10px;font-size:.85rem;gap:6px}
 }
 @media(max-width:510px){
   #adminBtn{height:34px;padding:0 10px;font-size:.83rem;border-radius:8px}
   #adminBtn .icon{display:none}
 }
-@media(max-width:555px){
+@media(max-width:600px){
   .bulk-fill{justify-content:stretch;width:100%}
   .bulk-fill .field{max-width:none;flex:1}
-  .admin-table th:first-child{width:28%}
+  .admin-table th:first-child{width:22%;padding-left:10px}
   .admin-table .field>span{display:none}
 }
 
@@ -635,6 +645,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="titlebar">
       <h1>Ladeoversigt</h1>
       <label class="picker years"><i data-icon="calendar"></i><select id="year" aria-label="Vælg år"></select><i data-icon="down"></i></label>
+      <label class="picker plan-choice" title="Vælg om du har Clever-ladeboks derhjemme"><i data-icon="bolt"></i><select id="plan" aria-label="Clever One abonnement">
+        <option value="box">Med ladeboks</option>
+        <option value="nobox">Uden ladeboks</option>
+      </select><i data-icon="down"></i></label>
       <button class="btn primary" data-action="add" aria-label="Tilføj udbyder"><i data-icon="plus"></i><span>Tilføj<span class="long"> udbyder</span></span></button>
     </div>
     <section class="summary panel" aria-label="Årets tal for Clever">
@@ -703,14 +717,17 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   "years": {
     "2025": {
       "subscription": [799, 799, 799, 799, 799, 799, 799, 799, 799, 799, 799, 799],
+      "subscriptionNoBox": [799, 799, 799, 799, 799, 899, 899, 899, 899, 899, 899, 899],
       "surcharge": [0.03, 0.19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     },
     "2026": {
       "subscription": [799, 799, 799, 799, 799, 799, 799, 799, 849, 849, 849, 849],
+      "subscriptionNoBox": [899, 899, 899, 899, 899, 899, 899, 899, 999, 999, 999, 999],
       "surcharge": [0.12, 0.09, 0.02, 0, 0.04, 0.13, 0.07, 0.29, 0.44, 0.62, 1.35, null]
     },
     "2027": {
       "subscription": [849, 849, 849, 849, 849, 849, 849, 849, 849, 849, 849, 849],
+      "subscriptionNoBox": [999, 999, 999, 999, 999, 999, 999, 999, 999, 999, 999, 999],
       "surcharge": [null, null, null, null, null, null, null, null, null, null, null, null]
     }
   }
@@ -721,8 +738,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 const months = ['Januar','Februar','Marts','April','Maj','Juni','Juli','August','September','Oktober','November','December'];
 const emptyMonths = () => Array(12).fill(null);
-const emptyYear = () => ({kwh:emptyMonths(), bill:emptyMonths(), providers:[], selected:null});
-const emptyRatesYear = () => ({subscription:emptyMonths(), surcharge:emptyMonths()});
+const emptyYear = () => ({kwh:emptyMonths(), bill:emptyMonths(), providers:[], selected:null, plan:'box'});
+const emptyRatesYear = () => ({subscription:emptyMonths(), subscriptionNoBox:emptyMonths(), surcharge:emptyMonths()});
 const defaultRates = () => ({version:1, repo:'', branch:'main', years:{}});
 const startYear = 2027;
 const seedData = () => ({version:1, year:startYear, years:{[startYear]:emptyYear()}});
@@ -755,9 +772,13 @@ const known = v => v!=null;
 const monthCount = n => n+' måned'+(n===1?'':'er');
 
 // Calculate Clever One monthly bill: subscription + (kWh * surcharge), rounded once to whole øre.
-function autoBill(k, rateYear, i) {
+function subscriptionFor(rateYear, i, plan='box') {
+  if(!rateYear) return null;
+  return plan==='nobox' ? rateYear.subscriptionNoBox?.[i] : rateYear.subscription?.[i];
+}
+function autoBill(k, rateYear, i, plan='box') {
   if(!known(k) || !rateYear) return null;
-  const sub = rateYear.subscription?.[i];
+  const sub = subscriptionFor(rateYear, i, plan);
   const sur = rateYear.surcharge?.[i];
   if(!known(sub)) return null;
   if(k===0) return cents(sub)/100;
@@ -767,7 +788,7 @@ function autoBill(k, rateYear, i) {
   return (cents(sub)+surCents)/100;
 }
 function resolvedBill(d, i, rateYear=null) {
-  const auto = autoBill(d.kwh[i], rateYear, i);
+  const auto = autoBill(d.kwh[i], rateYear, i, d.plan||'box');
   if(known(d.bill[i])) return {value:d.bill[i], mode:'manual', auto};
   if(known(auto)) return {value:auto, mode:'auto', auto};
   return {value:null, mode:'empty', auto:null};
@@ -826,8 +847,10 @@ function validate(input) {
       ids.add(p.id); names.add(p.name.toLowerCase());
       return {id:p.id,name:p.name,type:p.type,fee:p.type==='unit'?p.fee:0,rates:validateSeries(p.rates,p.type,fail)};
     });
+    const plan = data.plan==null ? 'box' : data.plan;
+    if(!['box','nobox'].includes(plan)) fail();
     years[key]={kwh:validateSeries(data.kwh,'kwh',fail),bill:validateSeries(data.bill,'bill',fail),providers,
-      selected:ids.has(data.selected)?data.selected:null};
+      selected:ids.has(data.selected)?data.selected:null,plan};
   }
   return {version:1,year:input.year,years};
 }
@@ -843,6 +866,7 @@ function validateRates(input) {
     if(!validYear(+key)||String(+key)!==key||!data||typeof data!=='object') fail();
     years[key]={
       subscription:validateSeries(data.subscription,'bill',fail),
+      subscriptionNoBox:data.subscriptionNoBox==null ? emptyMonths() : validateSeries(data.subscriptionNoBox,'bill',fail),
       surcharge:validateSeries(data.surcharge,'unit',fail)
     };
   }
@@ -896,6 +920,7 @@ function exampleRates(){
     years:{
       [startYear]:{
         subscription:Array(12).fill(849),
+        subscriptionNoBox:Array(12).fill(999),
         surcharge:[0.17,0.12,0.14,0.08,0.10,0.12,0.13,0.08,0.11,0.14,0.14,0.18]
       }
     }
@@ -904,7 +929,7 @@ function exampleRates(){
 if(typeof module!=='undefined') module.exports={
   exampleData,exampleRates,readBackup,exportBackup,mergeYears,clearYear,hasContent,summary,comparison,
   cents,otherCost,readNumber,writeNumber,seedData,effective,emptyYear,emptyRatesYear,defaultRates,
-  validate,validateRates,readRates,exportRates,autoBill,resolvedBill,fmt
+  validate,validateRates,readRates,exportRates,autoBill,resolvedBill,subscriptionFor,fmt
 };
 
 </script>
@@ -1072,7 +1097,7 @@ const pickProvider=()=>`<label class="picker compare-choice"><select id="choose"
 function drawTable(){
   const p=active(), rateUnit=p?.type==='unit'?'kr./kWh':'kr.';
   $('sheet').classList.toggle('comparing',!!p);
-  $('providerChoice').innerHTML=d().providers.length ? pickProvider()+(p?`<button class="icon-btn" data-action="edit" data-id="${p.id}" aria-label="Redigér udbyder" title="Redigér udbyder">${icon('edit',16)}</button>`:'') : '<span class="plan">'+icon('bolt',16)+' Clever One</span>';
+  $('providerChoice').innerHTML=d().providers.length ? pickProvider()+(p?`<button class="icon-btn" data-action="edit" data-id="${p.id}" aria-label="Redigér udbyder" title="Redigér udbyder">${icon('edit',16)}</button>`:'') : '<span class="plan">'+icon('bolt',16)+' Clever One · '+(d().plan==='nobox'?'uden ladeboks':'med ladeboks')+'</span>';
   if($('choose')) $('choose').onchange=e=>selectProvider(e.target.value||null);
   const hint='<button class="hint" data-action="help" aria-label="Sådan beregnes prisen" title="Sådan beregnes prisen">'+icon('info',15)+'</button>';
   const main=`<table>
@@ -1128,7 +1153,7 @@ function refresh(){
     const meta=$('billMeta'+i);
     if(meta){
       if(rb.mode==='auto'){
-        const sub=ry.subscription[i], sur=ry.surcharge[i];
+        const sub=subscriptionFor(ry,i,d().plan||'box'), sur=ry.surcharge[i];
         const surLabel=d().kwh[i]===0&&!known(sur)?'0,00':fmt(sur,2,4);
         meta.innerHTML=`<span class="auto-tag" title="Automatisk beregnet ud fra abonnement og energitillæg">Auto: ${fmt(sub,0,2)} + ${surLabel} kr./kWh</span>`;
       } else if(rb.mode==='manual' && known(rb.auto)){
@@ -1158,6 +1183,7 @@ function render(persist=true){
   const min=Math.max(2000,Math.min(startYear-3,y-2,...allYears));
   const max=Math.min(2100,Math.max(startYear+5,y+2,...allYears));
   $('year').innerHTML=Array.from({length:max-min+1},(_,i)=>'<option'+(min+i===y?' selected':'')+'>'+(min+i)+'</option>').join('');
+  if($('plan')) $('plan').value=d().plan||'box';
   drawTable(); refresh(); if(persist) save();
 }
 function selectProvider(id){
@@ -1203,6 +1229,10 @@ $('year').onchange=e=>{
   state.year=+e.target.value;
   state.years[state.year]??=emptyYear();
   render();
+};
+$('plan').onchange=e=>{
+  d().plan=e.target.value==='nobox'?'nobox':'box';
+  drawTable(); refresh(); save();
 };
 $('measure').onchange=drawGraph;
 
@@ -1375,11 +1405,12 @@ function adminDialog(targetYear=state.year){
   const yearOpts=Array.from({length:max-min+1},(_,i)=>'<option'+(min+i===adminYear?' selected':'')+'>'+(min+i)+'</option>').join('');
   const rows=months.map((month,i)=>`<tr>
     <th scope="row">${month}</th>
-    <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="subscription" data-index="${i}" aria-label="${esc(month+' · Abonnement i kr./md.')}" value="${writeNumber(ry.subscription[i],'bill')}" placeholder="–"><span>kr.</span></label></td>
+    <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="subscription" data-index="${i}" aria-label="${esc(month+' · Med ladeboks i kr./md.')}" value="${writeNumber(ry.subscription[i],'bill')}" placeholder="–"><span>kr.</span></label></td>
+    <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="subscriptionNoBox" data-index="${i}" aria-label="${esc(month+' · Uden ladeboks i kr./md.')}" value="${writeNumber(ry.subscriptionNoBox[i],'bill')}" placeholder="–"><span>kr.</span></label></td>
     <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="surcharge" data-index="${i}" aria-label="${esc(month+' · Energitillæg i kr./kWh')}" value="${writeNumber(ry.surcharge[i],'unit')}" placeholder="–"><span>kr./kWh</span></label></td>
   </tr>`).join('');
   openDialog('Admin · Clever-satser',`
-    <p class="admin-lead">Redigér månedligt abonnement og energitillæg. Ændringer vises straks i beregneren og kan gemmes i <code>clever-rates.json</code> på GitHub.</p>
+    <p class="admin-lead">Redigér månedligt abonnement (med/uden ladeboks) og energitillæg. Ændringer vises straks i beregneren og kan gemmes i <code>clever-rates.json</code> på GitHub.</p>
     <div id="adminLocalBanner" class="admin-banner"${hasLocalRates?'':' hidden'}>
       <span>Lokale ændringer er aktive som forhåndsvisning.</span>
       <button type="button" class="text-btn" data-action="admin-reset">Nulstil til GitHub</button>
@@ -1387,13 +1418,17 @@ function adminDialog(targetYear=state.year){
     <div class="admin-bar">
       <label class="picker years"><select id="adminYear" aria-label="Vælg år til satser">${yearOpts}</select>${icon('down')}</label>
       <div class="bulk-fill">
+        <label class="picker bulk-kind"><select id="bulkKind" aria-label="Vælg abonnementstype til udfyldning">
+          <option value="subscription">Med ladeboks</option>
+          <option value="subscriptionNoBox">Uden ladeboks</option>
+        </select>${icon('down')}</label>
         <label class="field"><input id="bulkSub" inputmode="decimal" autocomplete="off" maxlength="16" type="text" placeholder="F.eks. 849" aria-label="Abonnement for hele året"><span>kr./md.</span></label>
         <button type="button" class="btn secondary" data-action="admin-fill-sub">Udfyld hele ${adminYear}</button>
       </div>
     </div>
     <div class="admin-table-wrap">
       <table class="admin-table">
-        <thead><tr><th scope="col">Måned</th><th scope="col">Abonnement (kr./md.)</th><th scope="col">Energitillæg (kr./kWh)</th></tr></thead>
+        <thead><tr><th scope="col">Måned</th><th scope="col">Med ladeboks</th><th scope="col">Uden ladeboks</th><th scope="col">Energitillæg</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
     </div>
@@ -1426,7 +1461,7 @@ function adminDialog(targetYear=state.year){
   modal.querySelector('.admin-table').addEventListener('input',e=>{
     const field=e.target, kind=field.dataset.adminField;
     if(!kind) return;
-    const type=kind==='subscription'?'bill':'unit';
+    const type=kind==='surcharge'?'unit':'bill';
     const val=readNumber(field.value,type), bad=Number.isNaN(val);
     field.setAttribute('aria-invalid',String(bad));
     if(bad){ field.title=problem(type); return; }
@@ -1439,7 +1474,7 @@ function adminDialog(targetYear=state.year){
   modal.querySelector('.admin-table').addEventListener('focusout',e=>{
     const field=e.target, kind=field.dataset.adminField;
     if(!kind) return;
-    const type=kind==='subscription'?'bill':'unit';
+    const type=kind==='surcharge'?'unit':'bill';
     if(field.getAttribute('aria-invalid')==='true'){
       const original=readNumber(field.dataset.before||'',type);
       if(!Number.isNaN(original)){
@@ -1476,6 +1511,7 @@ function updateAdminMeta(){
 }
 function adminFillSub(){
   const input=$('bulkSub');
+  const kind=$('bulkKind')?.value==='subscriptionNoBox'?'subscriptionNoBox':'subscription';
   const val=readNumber(input.value,'bill');
   if(val===null || Number.isNaN(val)){
     toast('Skriv et gyldigt abonnementsbeløb (f.eks. 849).');
@@ -1483,15 +1519,16 @@ function adminFillSub(){
     return;
   }
   const ry=ensureRatesYear(adminYear);
-  ry.subscription=Array(12).fill(val);
+  ry[kind]=Array(12).fill(val);
   saveLocalRates();
-  modal.querySelectorAll('[data-admin-field="subscription"]').forEach((el,i)=>{
+  modal.querySelectorAll('[data-admin-field="'+kind+'"]').forEach(el=>{
     el.value=writeNumber(val,'bill');
     el.removeAttribute('aria-invalid');
   });
   updateAdminMeta();
   if(adminYear===state.year) refresh();
-  toast('Abonnement sat til '+fmt(val)+' kr./md. for hele '+adminYear+'.');
+  const label=kind==='subscriptionNoBox'?'Uden ladeboks':'Med ladeboks';
+  toast(label+' sat til '+fmt(val)+' kr./md. for hele '+adminYear+'.');
 }
 async function adminCopyJson(){
   const json=exportRates(rates);
