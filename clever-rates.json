@@ -1,0 +1,303 @@
+{
+  "version": 1,
+  "repo": "MiniFido/Ladeblik",
+  "branch": "main",
+  "dso": [
+    {
+      "id": "radius",
+      "name": "Radius Elnet",
+      "area": "DK2",
+      "summer": 0.1327,
+      "winter": 0.1327
+    },
+    {
+      "id": "cerius",
+      "name": "Cerius",
+      "area": "DK2",
+      "summer": 0.1442,
+      "winter": 0.1442
+    },
+    {
+      "id": "n1",
+      "name": "N1",
+      "area": "DK1",
+      "summer": 0.1099,
+      "winter": 0.1099
+    },
+    {
+      "id": "trefor",
+      "name": "TREFOR El-net",
+      "area": "DK1",
+      "summer": 0.0536,
+      "winter": 0.0536
+    },
+    {
+      "id": "dinel",
+      "name": "Dinel",
+      "area": "DK1",
+      "summer": 0.0769,
+      "winter": 0.0769
+    },
+    {
+      "id": "konstant",
+      "name": "Konstant Net",
+      "area": "DK1",
+      "summer": 0.062,
+      "winter": 0.062
+    },
+    {
+      "id": "vores-elnet",
+      "name": "Vores Elnet",
+      "area": "DK1",
+      "summer": 0.0961,
+      "winter": 0.0961
+    },
+    {
+      "id": "nord-energi",
+      "name": "Nord Energi Net",
+      "area": "DK1",
+      "summer": 0.0914,
+      "winter": 0.0914
+    },
+    {
+      "id": "rah",
+      "name": "RAH Net",
+      "area": "DK1",
+      "summer": 0.0875,
+      "winter": 0.0875
+    }
+  ],
+  "years": {
+    "2025": {
+      "subscription": [
+        799,
+        799,
+        799,
+        799,
+        799,
+        799,
+        799,
+        799,
+        799,
+        799,
+        799,
+        799
+      ],
+      "subscriptionNoBox": [
+        799,
+        799,
+        799,
+        799,
+        799,
+        899,
+        899,
+        899,
+        899,
+        899,
+        899,
+        899
+      ],
+      "surcharge": [
+        0.03,
+        0.19,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "elafgift": 0.9,
+      "elafgiftRefund": 0.89,
+      "energinet": 0.1688,
+      "spot": {
+        "DK1": [
+          0.6533,
+          0.8862,
+          0.7591,
+          0.7553,
+          0.715,
+          0.6802,
+          0.8279,
+          0.7739,
+          0.5731,
+          0.5341,
+          0.6448,
+          0.602
+        ],
+        "DK2": [
+          0.6137,
+          0.9107,
+          0.7187,
+          0.7573,
+          0.6551,
+          0.6011,
+          0.7373,
+          0.7731,
+          0.6646,
+          0.5606,
+          0.6212,
+          0.558
+        ]
+      }
+    },
+    "2026": {
+      "subscription": [
+        799,
+        799,
+        799,
+        799,
+        799,
+        799,
+        799,
+        799,
+        849,
+        849,
+        849,
+        849
+      ],
+      "subscriptionNoBox": [
+        899,
+        899,
+        899,
+        899,
+        899,
+        899,
+        899,
+        899,
+        999,
+        999,
+        999,
+        999
+      ],
+      "surcharge": [
+        0.12,
+        0.09,
+        0.02,
+        0,
+        0.04,
+        0.13,
+        0.07,
+        0.29,
+        0.44,
+        0.62,
+        1.35,
+        null
+      ],
+      "elafgift": 0.01,
+      "elafgiftRefund": 0,
+      "energinet": 0.1438,
+      "spot": {
+        "DK1": [
+          0.7882,
+          0.7671,
+          0.8644,
+          0.8745,
+          1.1158,
+          1.0641,
+          1.2006,
+          1.332,
+          1.2886,
+          1.2768,
+          1.8212,
+          1.4339
+        ],
+        "DK2": [
+          0.7876,
+          0.8137,
+          0.8411,
+          0.7918,
+          1.083,
+          1.0246,
+          1.1736,
+          1.337,
+          1.2983,
+          1.2941,
+          1.8371,
+          1.3943
+        ]
+      }
+    },
+    "2027": {
+      "subscription": [
+        849,
+        849,
+        849,
+        849,
+        849,
+        849,
+        849,
+        849,
+        849,
+        849,
+        849,
+        849
+      ],
+      "subscriptionNoBox": [
+        999,
+        999,
+        999,
+        999,
+        999,
+        999,
+        999,
+        999,
+        999,
+        999,
+        999,
+        999
+      ],
+      "surcharge": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "elafgift": 0.01,
+      "elafgiftRefund": 0,
+      "energinet": 0.1438,
+      "spot": {
+        "DK1": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "DK2": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    }
+  }
+}

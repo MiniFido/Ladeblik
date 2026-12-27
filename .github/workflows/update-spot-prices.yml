@@ -1,0 +1,36 @@
+name: Opdatér spotpriser og Clever-energitillæg
+
+on:
+  schedule:
+    # Kør den 2. og 4. i hver måned kl. 06:15 UTC (lige efter Clever offentliggør månedens energitillæg)
+    - cron: '15 6 2,4 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-rates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Hent officielle Clever-energitillæg fra clever.dk
+        run: node src/fetch-clever.cjs
+      - name: Hent månedlige 00–06 spotpriser fra Energi Data Service
+        run: node src/fetch-spot.cjs
+      - name: Genbyg index.html og kør test
+        run: |
+          node src/build.cjs
+          node --test src/test.cjs
+      - name: Commit opdateringer hvis der er ændringer
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add clever-rates.json index.html
+          if ! git diff --cached --quiet; then
+            git commit -m "Opdatér månedlige spotpriser og Clever-energitillæg"
+            git push
+          fi

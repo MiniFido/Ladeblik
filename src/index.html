@@ -35,6 +35,7 @@
           <button type="button" class="btn secondary" data-action="load" title="Åbn en gemt Ladeblik-fil"><i data-icon="upload"></i>Indlæs fil</button>
           <input type="file" id="file" hidden accept="application/json,.json">
         </div>
+        <button type="button" class="btn secondary" id="adminBtn" data-action="admin" title="Administrér månedlige Clever-satser (abonnement og energitillæg)"><i data-icon="sliders"></i><span>Satser</span></button>
         <button data-action="help" class="icon-btn help" aria-label="Hjælp til Ladeblik" title="Hjælp"><i data-icon="help"></i></button>
       </div>
     </div>
@@ -45,6 +46,10 @@
     <div class="titlebar">
       <h1>Ladeoversigt</h1>
       <label class="picker years"><i data-icon="calendar"></i><select id="year" aria-label="Vælg år"></select><i data-icon="down"></i></label>
+      <label class="picker plan-choice" title="Vælg om du har Clever-ladeboks derhjemme"><i data-icon="bolt"></i><select id="plan" aria-label="Clever One abonnement">
+        <option value="box">Med ladeboks</option>
+        <option value="nobox">Uden ladeboks</option>
+      </select><i data-icon="down"></i></label>
       <button class="btn primary" data-action="add" aria-label="Tilføj udbyder"><i data-icon="plus"></i><span>Tilføj<span class="long"> udbyder</span></span></button>
     </div>
     <section class="summary panel" aria-label="Årets tal for Clever">
@@ -74,6 +79,7 @@
           <h2 id="tableTitle">Månedsoversigt</h2>
           <div id="providerChoice"></div>
         </div>
+        <div id="rawPanel" hidden></div>
         <div id="tableSlot"></div>
         <div id="monthNote"></div>
       </section>

@@ -6,7 +6,7 @@
 <p align="center">
   <strong><a href="https://minifido.github.io/Ladeblik/">Åbn beregneren</a></strong> ·
   <a href="https://minifido.github.io/Ladeblik/?demo=1">Prøv et eksempel</a> ·
-  <a href="https://github.com/MiniFido/Ladeblik/releases/latest/download/Ladeblik.html">Hent til offlinebrug</a>
+  <a href="https://minifido.github.io/Ladeblik/#admin">Admin / Satser</a>
 </p>
 
 Hvor meget betaler du egentlig for en kWh med Clever One? Indtast dit forbrug og din regning for hver måned. Ladeblik regner din kWh-pris ud og viser, hvad det samme forbrug ville have kostet hos de udbydere, du vælger.
@@ -21,9 +21,21 @@ Du kan bruge Ladeblik på mobil og computer uden at oprette en konto.
 
 [![Ladeblik med eksempeltal, månedlige prisforskelle og en graf over kWh-priser](src/ladeoversigt.jpg)](https://minifido.github.io/Ladeblik/?demo=1)
 
+## Automatisk beregning & Admin-modul (Satser)
+
+Denne fork tilføjer automatisk beregning af månedens Clever-regning ud fra månedens faste abonnement og variable energitillæg:
+
+> **Clever-regning** = Abonnement (kr./md.) + (kWh × energitillæg i kr./kWh)
+
+- **Central satsfil på GitHub:** Alle månedlige satser ligger i [`clever-rates.json`](clever-rates.json) i roden af repoet, så alle kan opdatere satserne via commit eller Pull Request på GitHub. På GitHub Pages hentes filen automatisk ved indlæsning, så opdateringer slår igennem med det samme.
+- **Manuel overskrivning:** Indtast blot dine kWh, så beregnes Clever-beløbet automatisk (markeret med `Auto`). Du kan stadig overskrive et beløb manuelt for enkelte måneder og klikke **↺ Auto** for at vende tilbage.
+- **Admin-modul:** Klik på **Satser** i toppen (eller åbn `#admin`) for at redigere abonnement (med/uden ladeboks), energitillæg, 00–06 spotpriser/afgifter og netselskaber, se live-forhåndsvisning i beregneren og kopiere/downloade den opdaterede `clever-rates.json` eller åbne filen direkte til redigering på GitHub.
+- **Sammenligning med Rå elpris (00–06 + udeladning):** Vælg **Rå elpris** i sammenligningen for at sammenligne Clever One med hjemmeladning til gennemsnitlig 00–06 spotpris (hentet fra Energi Data Service for DK1/DK2) + valgt netselskabs lavlast-nettarif + Energinet-tariffer + elafgift (evt. minus elafgiftsrefusion) + elselskabets tillæg (alt inkl. moms). Sæt en fælles procent og pris for udeladning (standard `3,99 kr./kWh`) i toppen, og ret evt. enkeltmåneder direkte i tabellen. Udeladning påvirker kun Rå elpris, da det er inkluderet i Clever One.
+- **Automatisk opdatering af spotpriser:** En månedlig GitHub Action (`.github/workflows/update-spot-prices.yml`) henter automatisk opdaterede 00–06 spotpriser ind i `clever-rates.json`.
+
 ## Brug dine egne tal
 
-1. **Vælg år.** Første gang starter du med en tom oversigt for 2027. Hvert år har sine egne tal og udbydere.
+1. **Vælg år.** Første gang starter du med en tom oversigt for 2026. Hvert år har sine egne tal og udbydere.
 2. **Find kWh og beløb.** Brug måneden, hvor du ladede. Medregn abonnement og eventuelle tillæg på Clever-regningen.
 3. **Tilføj en udbyder.** Vælg pris pr. kWh med eventuelt abonnement eller en fast månedspris. Udfyld hele året på én gang, eller skriv prisen måned for måned.
 4. **Se forskellen.** Grøn betyder, at Clever er billigere. Rød betyder, at Clever er dyrere. Klik på en anden udbyder for at skifte sammenligning. Grafen kan vise kWh, kr. eller kr./kWh.

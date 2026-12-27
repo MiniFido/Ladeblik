@@ -1,5 +1,6 @@
 # Private backups and exports do not belong in the repository.
 *.json
+!clever-rates.json
 *.csv
 *.xlsx
 *.zip
