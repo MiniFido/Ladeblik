@@ -38,6 +38,7 @@ const unitText=v=>known(v)?fmt(v)+' kr./kWh':'–';
 const pathPrefix=location.pathname.replace(/\/index\.html$/i,'/');
 const storageKey='ladeblik.public.1:'+pathPrefix;
 const ratesStorageKey='ladeblik.rates.1:'+pathPrefix;
+const spotCacheKey='ladeblik.spot.1:'+pathPrefix;
 const demo=new URLSearchParams(location.search).get('demo')==='1';
 const publicPage=['https:','http:'].includes(location.protocol);
 $('share').hidden=!publicPage;
@@ -56,7 +57,8 @@ function loadEmbeddedRates(){
 const cloneRates=r=>validateRates(JSON.parse(JSON.stringify(r)));
 let baseRates=demo?exampleRates():loadEmbeddedRates();
 let rates=cloneRates(baseRates);
-let hasLocalRates=false, adminYear=state.year;
+let hasLocalRates=false, adminYear=state.year, adminTab='clever';
+let liveSpot={}, spotStatus={};
 
 if(!demo){
   try{
@@ -70,13 +72,23 @@ if(!demo){
       hasLocalRates=exportRates(rates)!==exportRates(baseRates);
     }
   }catch{}
+  try{
+    const cached=JSON.parse(localStorage.getItem(spotCacheKey)||'{}');
+    if(cached && typeof cached==='object') liveSpot=cached;
+  }catch{}
 }
 const d=()=>state.years[state.year];
-const active=()=>d().providers.find(p=>p.id===d().selected);
 const currentRatesYear=()=>rates.years[String(state.year)]||null;
+const currentLiveSpot=()=>liveSpot[String(state.year)]?.data||null;
+const currentRawProvider=()=>rawProvider(d(),currentRatesYear(),rates.dso,currentLiveSpot());
+const active=()=>d().selected===RAW_ID ? currentRawProvider() : d().providers.find(p=>p.id===d().selected);
 const ensureRatesYear=y=>{
   const k=String(y);
-  if(!rates.years[k]) rates.years[k]=emptyRatesYear();
+  if(!rates.years[k]){
+    const yr=emptyRatesYear();
+    if(y<=2025){ yr.elafgift=0.9; yr.elafgiftRefund=0.89; yr.energinet=0.1688; }
+    rates.years[k]=yr;
+  }
   return rates.years[k];
 };
 function syncAdminBadge(){
@@ -121,6 +133,90 @@ async function fetchRemoteRates(){
   }
 }
 
+// Live Energi Data Service 00:00-06:00 spot price fetcher (DKK/kWh incl. 25% VAT)
+async function queryEnergiDataService(year){
+  const VAT=1.25;
+  const buckets={
+    DK1:Array.from({length:12},()=>({sum:0,count:0})),
+    DK2:Array.from({length:12},()=>({sum:0,count:0}))
+  };
+  const add=(area,ts,priceMwh)=>{
+    if(!buckets[area]||typeof ts!=='string'||!Number.isFinite(priceMwh)) return;
+    const y=Number(ts.slice(0,4)), m=Number(ts.slice(5,7))-1, h=Number(ts.slice(11,13));
+    if(y!==year||m<0||m>11||h<0||h>=6) return;
+    buckets[area][m].sum+=(priceMwh/1000)*VAT;
+    buckets[area][m].count+=1;
+  };
+  const fetchPart=async(dataset,start,end,cols)=>{
+    const filter=encodeURIComponent(JSON.stringify({PriceArea:['DK1','DK2']}));
+    const url=`https://api.energidataservice.dk/dataset/${dataset}?start=${start}&end=${end}&filter=${filter}&columns=${cols}&limit=0`;
+    const res=await fetch(url);
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const json=await res.json();
+    return json.records||[];
+  };
+  if(year<2025){
+    for(const r of await fetchPart('Elspotprices',`${year}-01-01`,`${year+1}-01-01`,'HourDK,PriceArea,SpotPriceDKK'))
+      add(r.PriceArea,r.HourDK,r.SpotPriceDKK);
+  } else if(year===2025){
+    for(const r of await fetchPart('Elspotprices','2025-01-01','2025-10-01','HourDK,PriceArea,SpotPriceDKK'))
+      add(r.PriceArea,r.HourDK,r.SpotPriceDKK);
+    for(const r of await fetchPart('DayAheadPrices','2025-10-01','2026-01-01','TimeDK,PriceArea,DayAheadPriceDKK'))
+      add(r.PriceArea,r.TimeDK,r.DayAheadPriceDKK);
+  } else {
+    for(const r of await fetchPart('DayAheadPrices',`${year}-01-01`,`${year+1}-01-01`,'TimeDK,PriceArea,DayAheadPriceDKK'))
+      add(r.PriceArea,r.TimeDK,r.DayAheadPriceDKK);
+  }
+  const finish=area=>buckets[area].map(b=>b.count>0?Math.round((b.sum/b.count)*10000)/10000:null);
+  return {DK1:finish('DK1'), DK2:finish('DK2')};
+}
+function needsSpotFetch(year){
+  const now=new Date(), cy=now.getFullYear(), cm=now.getMonth();
+  if(year>cy) return false;
+  const maxMonth=year<cy?11:cm;
+  const base=rates.years[String(year)]?.spot;
+  const cached=liveSpot[String(year)];
+  const freshCache=cached && (Date.now()-(cached.ts||0))<12*3600*1000;
+  for(let i=0;i<=maxMonth;i++){
+    const hasBase=known(base?.DK1?.[i])&&known(base?.DK2?.[i]);
+    const hasLive=freshCache&&known(cached.data?.DK1?.[i])&&known(cached.data?.DK2?.[i]);
+    if(!hasBase && !hasLive) return true;
+  }
+  return false;
+}
+async function ensureLiveSpot(year,force=false){
+  if(demo || !publicPage) return null;
+  const key=String(year);
+  if(spotStatus[key]==='loading') return null;
+  if(!force && !needsSpotFetch(year)) return liveSpot[key]?.data||null;
+  spotStatus[key]='loading';
+  updateSpotStatusUI();
+  try{
+    const data=await queryEnergiDataService(year);
+    liveSpot[key]={ts:Date.now(), data};
+    spotStatus[key]='ok';
+    try{ localStorage.setItem(spotCacheKey,JSON.stringify(liveSpot)); }catch{}
+    if(year===state.year) refresh();
+    updateSpotStatusUI();
+    return data;
+  }catch(e){
+    spotStatus[key]='error';
+    updateSpotStatusUI();
+    if(force) toast('Kunne ikke hente spotpriser fra Energi Data Service ('+e.message+').');
+    return null;
+  }
+}
+function updateSpotStatusUI(){
+  const el=$('spotStatus');
+  if(!el) return;
+  const st=spotStatus[String(state.year)];
+  if(demo){ el.textContent='Eksempel-spotpriser (00–06)'; return; }
+  if(st==='loading'){ el.textContent='Henter 00–06 spotpriser…'; return; }
+  if(st==='error'){ el.textContent='Bruger gemte spotpriser (API utilgængeligt)'; return; }
+  const hasAny=currentRawProvider().rates.some(known);
+  el.textContent=hasAny?'Spot 00–06: Energi Data Service ✓':'Ingen 00–06 spotpriser for '+state.year+' endnu';
+}
+
 function save(){
   if(demo) return;
   let ok=false;
@@ -156,26 +252,133 @@ function rowField(i,key,type,label,unit){
   } else n=d()[key][i];
   return `<label class="field${isAuto?' auto-field':''}"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-type="${type}" data-key="${key}" data-index="${i}" aria-label="${esc(months[i]+' · '+label)}" value="${writeNumber(n,type)}" placeholder="–"><span>${unit}</span></label>`;
 }
+function rawMonthCell(i){
+  const raw=d().raw;
+  const mp=raw.monthPublicPct[i], mpr=raw.monthPublicPrice[i];
+  return `<div class="raw-cell-top"><strong id="rawRate${i}">–</strong><span class="detail" id="other${i}"></span></div>
+    <div class="raw-overrides">
+      <label class="mini-field" title="Andel udeladning i ${months[i]} (tom = fælles ${fmt(raw.publicPct,0,1)} %)">
+        <input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="6" type="text" data-type="pct" data-key="rawPct" data-index="${i}" aria-label="${esc(months[i]+' · Udeladning i procent')}" value="${writeNumber(mp,'pct')}" placeholder="${fmt(raw.publicPct,0,1)}">
+        <span>% ude</span>
+      </label>
+      <label class="mini-field" title="Pris for udeladning i ${months[i]} (tom = fælles ${fmt(raw.publicPrice)} kr./kWh)">
+        <input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="8" type="text" data-type="unit" data-key="rawPrice" data-index="${i}" aria-label="${esc(months[i]+' · Pris for udeladning i kr./kWh')}" value="${writeNumber(mpr,'unit')}" placeholder="${fmt(raw.publicPrice,2,2)}">
+        <span>kr.</span>
+      </label>
+    </div>`;
+}
+function drawRawPanel(){
+  const panel=$('rawPanel');
+  if(d().selected!==RAW_ID){ panel.hidden=true; panel.innerHTML=''; return; }
+  panel.hidden=false;
+  const raw=d().raw, ry=currentRatesYear();
+  const dsoOpts=rates.dso.map(o=>`<option value="${esc(o.id)}"${raw.dsoId===o.id?' selected':''}>${esc(o.name)} (${fmt(o.winter,2,4)} kr.)</option>`).join('')
+    +`<option value="custom"${raw.dsoId==='custom'?' selected':''}>Andet selskab (indtast selv)</option>`;
+  const refundAmt=ry?.elafgiftRefund??(state.year<=2025?0.89:0);
+  const elafgiftAmt=ry?.elafgift??(state.year<=2025?0.9:0.01);
+  const energinetAmt=ry?.energinet??(state.year<=2025?0.1688:0.1438);
+  panel.innerHTML=`<div class="raw-panel-head">
+      <span class="raw-title">${icon('bolt',15)}Rå elpris (00–06 hjemme + udeladning)</span>
+      <span class="raw-spot-bar">
+        <span id="spotStatus"></span>
+        ${demo?'':`<button type="button" class="text-btn raw-refresh" data-action="fetch-spot" title="Hent seneste 00–06 spotpriser fra Energi Data Service">↺ Opdatér</button>`}
+      </span>
+    </div>
+    <div class="raw-grid">
+      <label class="raw-ctrl"><span>Prisområde</span>
+        <span class="picker"><select id="rawArea" aria-label="Prisområde">
+          <option value="DK1"${raw.area==='DK1'?' selected':''}>DK1 · Vest</option>
+          <option value="DK2"${raw.area==='DK2'?' selected':''}>DK2 · Øst</option>
+        </select>${icon('down')}</span>
+      </label>
+      <label class="raw-ctrl raw-dso"><span>Netselskab (00–06)</span>
+        <span class="picker"><select id="rawDso" aria-label="Netselskab">${dsoOpts}</select>${icon('down')}</span>
+      </label>
+      <label class="raw-ctrl" id="rawCustomWrap"${raw.dsoId==='custom'?'':' hidden'}><span>Egen nettarif</span>
+        <span class="field"><input id="rawCustomNet" inputmode="decimal" maxlength="10" type="text" value="${writeNumber(raw.customNet,'unit')}" placeholder="0,13"><span>kr./kWh</span></span>
+      </label>
+      <label class="raw-ctrl"><span>Elselskab tillæg</span>
+        <span class="field"><input id="rawMarkup" inputmode="decimal" maxlength="10" type="text" value="${writeNumber(raw.markup,'unit')}" placeholder="0,05"><span>kr./kWh</span></span>
+      </label>
+      <label class="raw-ctrl"><span>Udeladning (fælles)</span>
+        <span class="field"><input id="rawPublicPct" inputmode="decimal" maxlength="6" type="text" value="${writeNumber(raw.publicPct,'pct')}" placeholder="0"><span>%</span></span>
+      </label>
+      <label class="raw-ctrl"><span>Udeladning pris</span>
+        <span class="field"><input id="rawPublicPrice" inputmode="decimal" maxlength="10" type="text" value="${writeNumber(raw.publicPrice,'unit')}" placeholder="3,99"><span>kr./kWh</span></span>
+      </label>
+    </div>
+    <div class="raw-foot">
+      <label class="raw-check"><input type="checkbox" id="rawRefund"${raw.refund?' checked':''}><span>Elafgiftsrefusion${refundAmt>0?' (-'+fmt(refundAmt,2,2)+' kr./kWh)':' (elafgift er kun '+fmt(elafgiftAmt,2,2)+' kr. i '+state.year+')'}</span></label>
+      <span class="raw-tax-note">Inkl. moms · Energinet ${fmt(energinetAmt,2,4)} kr. + elafgift ${fmt(elafgiftAmt,2,2)} kr. · Udeladning påvirker kun Rå elpris.</span>
+    </div>`;
+
+  $('rawArea').onchange=e=>{
+    d().raw.area=e.target.value==='DK1'?'DK1':'DK2';
+    save(); refresh();
+  };
+  $('rawDso').onchange=e=>{
+    d().raw.dsoId=e.target.value;
+    const found=rates.dso.find(o=>o.id===d().raw.dsoId);
+    if(found){ d().raw.area=found.area; $('rawArea').value=found.area; }
+    $('rawCustomWrap').hidden=d().raw.dsoId!=='custom';
+    save(); refresh();
+  };
+  const bindRawNum=(id,prop,type,fallback)=>{
+    const el=$(id);
+    if(!el) return;
+    el.oninput=()=>{
+      const val=readNumber(el.value,type), bad=Number.isNaN(val);
+      el.setAttribute('aria-invalid',String(bad));
+      if(bad) return;
+      d().raw[prop]=val===null?fallback:val;
+      if(prop==='publicPct'||prop==='publicPrice') syncRawPlaceholders();
+      save(); refresh();
+    };
+    el.onblur=()=>{
+      el.removeAttribute('aria-invalid');
+      el.value=writeNumber(d().raw[prop],type);
+    };
+  };
+  bindRawNum('rawCustomNet','customNet','unit',0);
+  bindRawNum('rawMarkup','markup','unit',0);
+  bindRawNum('rawPublicPct','publicPct','pct',0);
+  bindRawNum('rawPublicPrice','publicPrice','unit',3.99);
+  $('rawRefund').onchange=e=>{
+    d().raw.refund=e.target.checked;
+    save(); refresh();
+  };
+  updateSpotStatusUI();
+  ensureLiveSpot(state.year,false);
+}
+function syncRawPlaceholders(){
+  const raw=d().raw;
+  $('tableSlot').querySelectorAll('[data-key="rawPct"]').forEach(el=>el.placeholder=fmt(raw.publicPct,0,1));
+  $('tableSlot').querySelectorAll('[data-key="rawPrice"]').forEach(el=>el.placeholder=fmt(raw.publicPrice,2,2));
+}
 const pickProvider=()=>`<label class="picker compare-choice"><select id="choose" aria-label="Sammenlign med">
-  <option value="">Kun Clever</option>${d().providers.map(p=>`<option value="${p.id}"${active()===p?' selected':''}>Clever og ${esc(p.name)}</option>`).join('')}</select>${icon('down')}</label>`;
+  <option value="">Kun Clever</option>
+  <option value="${RAW_ID}"${d().selected===RAW_ID?' selected':''}>Clever og Rå elpris</option>
+  ${d().providers.map(p=>`<option value="${p.id}"${d().selected===p.id?' selected':''}>Clever og ${esc(p.name)}</option>`).join('')}</select>${icon('down')}</label>`;
 function drawTable(){
-  const p=active(), rateUnit=p?.type==='unit'?'kr./kWh':'kr.';
+  const p=active(), isRaw=!!p?.isRaw, rateUnit=p?.type==='unit'?'kr./kWh':'kr.';
   $('sheet').classList.toggle('comparing',!!p);
-  $('providerChoice').innerHTML=d().providers.length ? pickProvider()+(p?`<button class="icon-btn" data-action="edit" data-id="${p.id}" aria-label="Redigér udbyder" title="Redigér udbyder">${icon('edit',16)}</button>`:'') : '<span class="plan">'+icon('bolt',16)+' Clever One · '+(d().plan==='nobox'?'uden ladeboks':'med ladeboks')+'</span>';
+  $('sheet').classList.toggle('comparing-raw',isRaw);
+  $('providerChoice').innerHTML=pickProvider()+(p&&!isRaw?`<button class="icon-btn" data-action="edit" data-id="${p.id}" aria-label="Redigér udbyder" title="Redigér udbyder">${icon('edit',16)}</button>`:'');
   if($('choose')) $('choose').onchange=e=>selectProvider(e.target.value||null);
+  drawRawPanel();
   const hint='<button class="hint" data-action="help" aria-label="Sådan beregnes prisen" title="Sådan beregnes prisen">'+icon('info',15)+'</button>';
   const main=`<table>
     <thead><tr><th scope="col">Måned</th>
     <th scope="col">Opladet<span class="mobile-unit">kWh</span></th>
     <th scope="col">${p?'Clever':'<span class="big">Betalt til </span>Clever'}<span class="mobile-unit">kr.</span></th>
-    ${p?`<th scope="col"><span class="colname" title="${esc(p.name)}">${esc(p.name)}</span><span class="unit-type">${rateUnit}</span></th>
+    ${p?`<th scope="col"><span class="colname" title="${esc(p.name)}">${esc(p.name)}</span><span class="unit-type">${isRaw?'hjemme + ude':rateUnit}</span></th>
     <th scope="col">Clever er</th>`:`<th scope="col">Pris pr. kWh ${hint}</th>`}
     </tr></thead><tbody>`+
   months.map((month,i)=>`<tr>
     <th scope="row"><span class="full-month">${month}</span><span class="short-month">${month.slice(0,3)}</span></th>
     <td class="energy"><span class="mob-title">Opladet · kWh</span>${rowField(i,'kwh','kwh','Opladet i kWh','kWh')}</td>
     <td class="paid"><span class="mob-title">Clever · kr.</span>${rowField(i,'bill','bill','Betalt til Clever i kr.','kr.')}<span class="rate-meta" id="billMeta${i}"></span>${p?`<span class="detail" id="price${i}"></span>`:''}</td>
-    ${p?`<td class="other"><span class="mob-title">${esc(p.name)} · ${rateUnit}</span>${rowField(i,'rate',p.type,p.name+' i '+rateUnit,rateUnit)}<span class="detail" id="other${i}"></span></td>
+    ${p?`<td class="other${isRaw?' raw-col':''}"><span class="mob-title">${esc(p.name)} · ${isRaw?'hjemme + ude':rateUnit}</span>${isRaw?rawMonthCell(i):`${rowField(i,'rate',p.type,p.name+' i '+rateUnit,rateUnit)}<span class="detail" id="other${i}"></span>`}</td>
     <td class="verdict" id="diff${i}"></td>`:`<td class="result" id="price${i}"></td>`}
   </tr>`).join('')+`</tbody><tfoot id="totals"></tfoot></table>`;
   $('tableSlot').innerHTML=main;
@@ -230,7 +433,20 @@ function refresh(){
     elt.innerHTML=p?unitText(price):known(price)?fmt(price)+' <span>kr.</span>':'<span class="muted">–</span>';
     if(p){
       const o=c.rows[i];
-      $('other'+i).textContent=p.type==='flat'?unitText(d().kwh[i]>0 && known(o.alt)?o.alt/100/d().kwh[i]:null):known(o.alt)?money(o.alt/100):'–';
+      if(p.isRaw){
+        const br=p.breakdown[i], rateEl=$('rawRate'+i);
+        if(rateEl){
+          rateEl.textContent=br?fmt(br.blended)+' kr./kWh':'–';
+          rateEl.title=br?(br.pct===100
+            ?'100 % udeladning à '+fmt(br.pubPrice)+' kr./kWh'
+            :`Hjemme: ${fmt(br.home)} kr./kWh (spot ${fmt(br.spot)} + net ${fmt(br.net)} + tillæg ${fmt(br.markup)} + afgift/Energinet ${fmt(br.tax)})`
+              +(br.pct>0?` · Ude: ${fmt(br.pct,0,1)} % à ${fmt(br.pubPrice)} kr./kWh`:''))
+            :'Mangler 00–06 spotpris for denne måned';
+        }
+        $('other'+i).textContent=known(o.alt)?money(o.alt/100):'–';
+      } else {
+        $('other'+i).textContent=p.type==='flat'?unitText(d().kwh[i]>0 && known(o.alt)?o.alt/100/d().kwh[i]:null):known(o.alt)?money(o.alt/100):'–';
+      }
       $('diff'+i).innerHTML=verdict(o.diff);
     }
   });
@@ -240,6 +456,7 @@ function refresh(){
   drawComparison();
   drawGraph();
   syncAdminBadge();
+  updateSpotStatusUI();
 }
 function render(persist=true){
   const y=state.year;
@@ -253,7 +470,7 @@ function render(persist=true){
 function selectProvider(id){
   d().selected=id; drawTable(); refresh(); save();
 }
-function problem(type) { return 'Brug et tal fra 0 til 999.999 med højst '+digits[type]+' decimaler.'; }
+function problem(type) { return type==='pct'?'Brug en procent fra 0 til 100 (højst 1 decimal).':'Brug et tal fra 0 til 999.999 med højst '+digits[type]+' decimaler.'; }
 $('tableSlot').addEventListener('focusin',e=>{
   if(e.target.matches('input')){ e.target.dataset.before=e.target.value; e.target.select(); }
 });
@@ -265,22 +482,31 @@ $('tableSlot').addEventListener('input',e=>{
   field.setAttribute('aria-invalid',String(bad));
   if(bad) {field.title=problem(type); return;}
   field.title='';
-  const series=key==='rate'?active().rates:d()[key];
-  series[index]=val;
+  if(key==='rawPct') d().raw.monthPublicPct[index]=val;
+  else if(key==='rawPrice') d().raw.monthPublicPrice[index]=val;
+  else {
+    const series=key==='rate'?active().rates:d()[key];
+    series[index]=val;
+  }
   save();refresh();
 });
 $('tableSlot').addEventListener('focusout',e=>{
   const field=e.target, {key,index,type}=field.dataset;
   if(!key) return;
+  const getVal=()=>key==='rawPct'?d().raw.monthPublicPct[index]:key==='rawPrice'?d().raw.monthPublicPrice[index]:key==='bill'?resolvedBill(d(),+index,currentRatesYear()).value:(key==='rate'?active().rates:d()[key])[index];
+  const setVal=v=>{
+    if(key==='rawPct') d().raw.monthPublicPct[index]=v;
+    else if(key==='rawPrice') d().raw.monthPublicPrice[index]=v;
+    else (key==='rate'?active().rates:d()[key])[index]=v;
+  };
   if(field.getAttribute('aria-invalid')==='true'){
     const original=readNumber(field.dataset.before||'',type);
-    if(!Number.isNaN(original)){ (key==='rate'?active().rates:d()[key])[index]=original; save();refresh(); }
+    if(!Number.isNaN(original)){ setVal(original); save();refresh(); }
     toast('Tallet blev ikke gemt. '+problem(type));
     field.removeAttribute('aria-invalid');
     field.title='';
   }
-  const val=key==='bill'?resolvedBill(d(),+index,currentRatesYear()).value:(key==='rate'?active().rates:d()[key])[index];
-  field.value=writeNumber(val,type);
+  field.value=writeNumber(getVal(),type);
 });
 $('tableSlot').addEventListener('keydown',e=>{
   if(!e.target.dataset.key||!['Enter','ArrowDown','ArrowUp'].includes(e.key)) return;
@@ -379,52 +605,32 @@ new ResizeObserver(entries=>{
   if(w!==lastWidth){ lastWidth=w; drawGraph(); }
 }).observe($('plot'));
 
-const charger=`<svg viewBox="0 0 170 142" class="charger" fill="none" aria-hidden="true">
-<defs>
- <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1b4353"/><stop offset="1" stop-color="#0e1e2b"/></linearGradient>
- <radialGradient id="halo"><stop stop-color="#0c879e" stop-opacity=".38"/><stop offset="1" stop-color="#0c879e" stop-opacity="0"/></radialGradient>
-</defs>
-<ellipse cx="92" cy="85" rx="79" ry="55" fill="url(#halo)"/>
-<g stroke="#265362" stroke-width="1"><path d="m6 118 42-11m-2 23 98-26m-96-3 100 25m-75-30 98 23m-153-6 97 25" opacity=".8"/>
-<path d="M28 104V77h10V67h9v16h8v20m59-4V65h8V53h11v14h6v24h6V77h7v24" opacity=".7"/>
-<ellipse cx="86" cy="114" rx="45" ry="9"/><ellipse cx="86" cy="114" rx="64" ry="15" opacity=".6"/></g>
-<g stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
- <path d="M59 111v-77l14-6 40 7v74l-14 8z" fill="#102b37" stroke="#28889d"/>
- <path d="M59 34l40 6v77l-40-6z" fill="url(#metal)" stroke="#47c8d8"/>
- <path d="M99 40l14-5M60 102l39 6 14-6" stroke="#228095"/>
- <path d="M66 44l26 4v22l-26-4z" fill="#0b1720" stroke="#3298a8"/>
- <path d="M81 49l-8 9 5 .6-1 6 8-9-5-.6z" stroke="#26e4f2" fill="#21cddd"/>
- <path d="M68 76l8 1" stroke="#48f0ed"/>
- <path d="M109 56q16 4 16 24v13c0 12-17 10-17-2V77q0-4-4-5" stroke="#1bbbbf" stroke-width="2.6"/>
- <path d="M103 68l7-1 4 5-2 9-5 1-1-8-3-1z" fill="#0d2731" stroke="#46cede"/>
- <path d="M34 50h6m-3-3v6m91-25h8m-4-4v8m15 17h4m-2-2v4" stroke="#38919f"/>
-</g></svg>`;
 function drawComparison(){
-  const list=d().providers, p=active(), ry=currentRatesYear();
-  if(!list.length) {
-    $('comparison').innerHTML=`<div class="intro">${charger}<h2>Sammenlign priser</h2>
-      <p>Se, hvad dit forbrug ville koste hos en anden udbyder.</p></div>
-      <button class="btn outlined" data-action="add">${icon('plus')}Tilføj udbyder</button>
-      ${demo?'':'<button class="text-btn example-link" data-action="sample">Prøv med eksempeltal</button>'}`;
-    return;
-  }
+  const rawP=currentRawProvider();
+  const list=[rawP,...d().providers], p=active(), ry=currentRatesYear();
   const rows=list.map(o=>{
     const c=comparison(d(),o,ry);
-    const msg=!c.n?'Indtast priser':!c.diff?'Samme pris':money(Math.abs(c.diff)/100)+' '+(c.diff>0?'billigere':'dyrere');
-    return `<div class="provider ${p===o?'selected':''}">
-      <button data-action="select" data-id="${o.id}" aria-pressed="${p===o}">
-        <span class="provider-title"><b>${esc(o.name)}</b><span>${monthCount(c.n)}</span></span>
+    const isSel=(o.isRaw&&p?.isRaw)||p===o;
+    const msg=!c.n?(o.isRaw?'Indtast kWh for at beregne':'Indtast priser'):!c.diff?'Samme pris':money(Math.abs(c.diff)/100)+' '+(c.diff>0?'billigere':'dyrere');
+    return `<div class="provider ${isSel?'selected':''}">
+      <button data-action="select" data-id="${o.id}" aria-pressed="${isSel}">
+        <span class="provider-title"><b>${esc(o.name)}${o.isRaw?' <small class="raw-pill">00–06</small>':''}</b><span>${monthCount(c.n)}</span></span>
         <span class="${tone(c.diff)}">${c.diff?icon(c.diff>0?'below':'above',16):''}${c.n?'Clever er ':''}${!c.diff&&c.n?'lige så billig':msg}</span>
       </button>
-      <button data-action="edit" class="icon-btn" data-id="${o.id}" aria-label="Redigér ${esc(o.name)}" title="Redigér udbyder">${icon('edit',16)}</button></div>`;
+      ${o.isRaw?'':`<button data-action="edit" class="icon-btn" data-id="${o.id}" aria-label="Redigér ${esc(o.name)}" title="Redigér udbyder">${icon('edit',16)}</button>`}</div>`;
   }).join('');
   let breakdown='';
   if(p){
     const c=comparison(d(),p,ry);
-    breakdown=c.n?`<div class="breakdown"><span>Clever <b>${money(c.clever/100)}</b></span><span>${esc(p.name)} <b>${money(c.alt/100)}</b></span></div><p>Kun måneder med alle tre tal tæller med.</p>`:'<p>Udfyld kWh, Clever-beløb og udbyderens pris i samme måned.</p>';
-    if(p.fee) breakdown+='<p>Prisen hos '+esc(p.name)+' inkluderer '+money(p.fee)+' pr. måned i abonnement.</p>';
+    breakdown=c.n?`<div class="breakdown"><span>Clever <b>${money(c.clever/100)}</b></span><span>${esc(p.name)} <b>${money(c.alt/100)}</b></span></div><p>Kun måneder med alle tre tal tæller med.</p>`:`<p>${p.isRaw?'Indtast kWh i en måned med 00–06 spotpris.':'Udfyld kWh, Clever-beløb og udbyderens pris i samme måned.'}</p>`;
+    if(p.isRaw){
+      const raw=d().raw, dsoName=raw.dsoId==='custom'?'Egen nettarif':(rates.dso.find(x=>x.id===raw.dsoId)?.name||'Netselskab');
+      breakdown+=`<p>${raw.area} · ${esc(dsoName)} · Udeladning: ${fmt(raw.publicPct,0,1)} % à ${fmt(raw.publicPrice)} kr./kWh (kan rettes pr. måned).</p>`;
+    } else if(p.fee) breakdown+='<p>Prisen hos '+esc(p.name)+' inkluderer '+money(p.fee)+' pr. måned i abonnement.</p>';
   }
-  $('comparison').innerHTML='<h2>Sammenligning</h2><div class="other-list">'+rows+'</div>'+breakdown;
+  $('comparison').innerHTML='<h2>Sammenligning</h2><div class="other-list">'+rows+'</div>'+breakdown
+    +`<button class="btn outlined add-more" data-action="add">${icon('plus')}Tilføj udbyder</button>`
+    +(demo||d().providers.length?'':'<button class="text-btn example-link" data-action="sample">Prøv med eksempeltal</button>');
 }
 
 const modal=$('modal');
@@ -438,21 +644,19 @@ const done='<div class="dialog-actions"><button class="btn primary" data-action=
 const cancel='<button class="btn secondary" type="button" data-action="close">Annuller</button>';
 function help(){
   if(demo){
-    openDialog('Prøv Ladeblik',`<div class="prose"><p>Alle tal i eksemplet er opdigtede. Prøv at ændre januars forbrug fra 300 til 200 kWh, og se forskellen.</p>
-    <p>Klik på <b>Satser</b> øverst for at se admin-modulet med abonnement og energitillæg, eller klik <b>↺ Auto</b> ved en måned for at lade beløbet beregne automatisk.</p>
+    openDialog('Prøv Ladeblik',`<div class="prose"><p>Alle tal i eksemplet er opdigtede. Prøv at skifte til <b>Rå elpris</b> i sammenligningen for at se beregning ud fra 00–06 spotpris, nettarif og udeladning.</p>
+    <p>Klik på <b>Satser</b> øverst for at se admin-modulet med abonnement, energitillæg, spotpriser og netselskaber.</p>
     <p>Vælg Brug egne tal for at komme tilbage til din egen oversigt. Eksemplet gemmer ingen ændringer.</p></div>${done}`);
     return;
   }
   openDialog('Sådan bruger du Ladeblik',`<div class="prose">
   <h3>Automatisk beregning med Clever-satser</h3>
-  <p>Indtast dit månedlige forbrug i kWh. Når der er registreret abonnement og energitillæg for måneden, beregner Ladeblik automatisk din Clever-regning som <b>abonnement + (kWh × energitillæg)</b>.</p>
-  <p>Du kan altid overskrive beløbet manuelt for en enkelt måned og klikke <b>↺ Auto</b> for at vende tilbage til den automatiske beregning.</p>
+  <p>Vælg <b>Med ladeboks</b> eller <b>Uden ladeboks</b> i toppen, og indtast dit månedlige forbrug i kWh. Ladeblik beregner automatisk din Clever-regning som <b>abonnement + (kWh × energitillæg)</b>. Du kan altid overskrive enkelte måneder manuelt og klikke <b>↺ Auto</b> for at vende tilbage.</p>
+  <h3>Sammenlign med Rå elpris (00–06 + udeladning)</h3>
+  <p>Vælg <b>Rå elpris</b> i sammenligningen. Hjemmeladning beregnes som månedens gennemsnitlige 00–06 spotpris (hentet fra Energi Data Service) + valgt netselskabs lavlast-nettarif + Energinet-tariffer + elafgift (evt. minus refusion) + dit elselskabs tillæg – alt inkl. moms.</p>
+  <p>Sæt en fælles procent og pris for udeladning (standard 3,99 kr./kWh) i toppen, og ret evt. enkeltmåneder direkte i tabellen. Udeladning påvirker kun Rå elpris, da det er inkluderet i Clever One.</p>
   <h3>Admin-modul og opdatering på GitHub</h3>
-  <p>Klik på <b>Satser</b> i toppen for at redigere abonnement og energitillæg pr. måned. Ændringerne vises med det samme som forhåndsvisning i din browser. Kopiér eller download <code>clever-rates.json</code> og commit filen på GitHub for at dele opdaterede satser med alle.</p>
-  <h3>Sammenlign samme forbrug</h3>
-  <p>Tilføj en udbyder i det valgte år. Angiv en kWh-pris og eventuelt et abonnement, eller vælg en fast månedspris. <b class="cheaper">Grøn</b> betyder, at Clever er billigere. <b class="dearer">Rød</b> betyder, at Clever er dyrere.</p>
-  <h3>Gem og indlæs</h3>
-  <p>Gem fil henter alle år som én JSON-fil. Vælg Indlæs fil for at hente dine tal tilbage. Brug Hent CSV til at åbne det valgte år i et regneark.</p>
+  <p>Klik på <b>Satser</b> i toppen (eller åbn <code>#admin</code>) for at redigere Clever-satser, 00–06 spotpriser/afgifter og netselskaber. Kopiér eller download <code>clever-rates.json</code> og commit filen på GitHub for at dele med alle.</p>
   </div>${done}`);
 }
 function adminGitHubUrl(){
@@ -460,26 +664,24 @@ function adminGitHubUrl(){
   if(!repo) return '';
   return 'https://github.com/'+repo+'/edit/'+(rates.branch||'main')+'/clever-rates.json';
 }
-function adminDialog(targetYear=state.year){
+function adminDialog(targetYear=state.year,tab=adminTab){
   adminYear=targetYear;
+  adminTab=tab;
   const ry=ensureRatesYear(adminYear);
   const allYears=[...Object.keys(state.years),...Object.keys(rates.years)].map(Number);
   const min=Math.max(2000,Math.min(startYear-3,adminYear-2,...allYears));
   const max=Math.min(2100,Math.max(startYear+5,adminYear+2,...allYears));
   const yearOpts=Array.from({length:max-min+1},(_,i)=>'<option'+(min+i===adminYear?' selected':'')+'>'+(min+i)+'</option>').join('');
-  const rows=months.map((month,i)=>`<tr>
-    <th scope="row">${month}</th>
-    <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="subscription" data-index="${i}" aria-label="${esc(month+' · Med ladeboks i kr./md.')}" value="${writeNumber(ry.subscription[i],'bill')}" placeholder="–"><span>kr.</span></label></td>
-    <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="subscriptionNoBox" data-index="${i}" aria-label="${esc(month+' · Uden ladeboks i kr./md.')}" value="${writeNumber(ry.subscriptionNoBox[i],'bill')}" placeholder="–"><span>kr.</span></label></td>
-    <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="surcharge" data-index="${i}" aria-label="${esc(month+' · Energitillæg i kr./kWh')}" value="${writeNumber(ry.surcharge[i],'unit')}" placeholder="–"><span>kr./kWh</span></label></td>
-  </tr>`).join('');
-  openDialog('Admin · Clever-satser',`
-    <p class="admin-lead">Redigér månedligt abonnement (med/uden ladeboks) og energitillæg. Ændringer vises straks i beregneren og kan gemmes i <code>clever-rates.json</code> på GitHub.</p>
-    <div id="adminLocalBanner" class="admin-banner"${hasLocalRates?'':' hidden'}>
-      <span>Lokale ændringer er aktive som forhåndsvisning.</span>
-      <button type="button" class="text-btn" data-action="admin-reset">Nulstil til GitHub</button>
-    </div>
-    <div class="admin-bar">
+
+  let tabBody='';
+  if(adminTab==='clever'){
+    const rows=months.map((month,i)=>`<tr>
+      <th scope="row">${month}</th>
+      <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="subscription" data-index="${i}" aria-label="${esc(month+' · Med ladeboks i kr./md.')}" value="${writeNumber(ry.subscription[i],'bill')}" placeholder="–"><span>kr.</span></label></td>
+      <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="subscriptionNoBox" data-index="${i}" aria-label="${esc(month+' · Uden ladeboks i kr./md.')}" value="${writeNumber(ry.subscriptionNoBox[i],'bill')}" placeholder="–"><span>kr.</span></label></td>
+      <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="16" type="text" data-admin-field="surcharge" data-index="${i}" aria-label="${esc(month+' · Energitillæg i kr./kWh')}" value="${writeNumber(ry.surcharge[i],'unit')}" placeholder="–"><span>kr./kWh</span></label></td>
+    </tr>`).join('');
+    tabBody=`<div class="admin-bar">
       <label class="picker years"><select id="adminYear" aria-label="Vælg år til satser">${yearOpts}</select>${icon('down')}</label>
       <div class="bulk-fill">
         <label class="picker bulk-kind"><select id="bulkKind" aria-label="Vælg abonnementstype til udfyldning">
@@ -495,7 +697,60 @@ function adminDialog(targetYear=state.year){
         <thead><tr><th scope="col">Måned</th><th scope="col">Med ladeboks</th><th scope="col">Uden ladeboks</th><th scope="col">Energitillæg</th></tr></thead>
         <tbody>${rows}</tbody>
       </table>
+    </div>`;
+  } else if(adminTab==='spot'){
+    const rows=months.map((month,i)=>`<tr>
+      <th scope="row">${month}</th>
+      <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="12" type="text" data-admin-spot="DK1" data-index="${i}" aria-label="${esc(month+' · Spot DK1 00–06')}" value="${writeNumber(ry.spot.DK1[i],'unit')}" placeholder="–"><span>kr./kWh</span></label></td>
+      <td><label class="field"><input inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="12" type="text" data-admin-spot="DK2" data-index="${i}" aria-label="${esc(month+' · Spot DK2 00–06')}" value="${writeNumber(ry.spot.DK2[i],'unit')}" placeholder="–"><span>kr./kWh</span></label></td>
+    </tr>`).join('');
+    tabBody=`<div class="admin-bar">
+      <label class="picker years"><select id="adminYear" aria-label="Vælg år til spot og afgifter">${yearOpts}</select>${icon('down')}</label>
+      <button type="button" class="btn secondary" data-action="admin-fetch-spot">↺ Hent 00–06 fra Energi Data Service</button>
     </div>
+    <div class="admin-tax-row">
+      <label class="input-label">Elafgift (inkl. moms)<span class="field"><input id="adminElafgift" inputmode="decimal" maxlength="10" type="text" value="${writeNumber(ry.elafgift,'unit')}"><span>kr./kWh</span></span></label>
+      <label class="input-label">Refusion (inkl. moms)<span class="field"><input id="adminRefund" inputmode="decimal" maxlength="10" type="text" value="${writeNumber(ry.elafgiftRefund,'unit')}"><span>kr./kWh</span></span></label>
+      <label class="input-label">Energinet (inkl. moms)<span class="field"><input id="adminEnerginet" inputmode="decimal" maxlength="10" type="text" value="${writeNumber(ry.energinet,'unit')}"><span>kr./kWh</span></span></label>
+    </div>
+    <div class="admin-table-wrap">
+      <table class="admin-table admin-spot-table">
+        <thead><tr><th scope="col">Måned</th><th scope="col">Spot 00–06 DK1 (inkl. moms)</th><th scope="col">Spot 00–06 DK2 (inkl. moms)</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  } else {
+    const rows=rates.dso.map((o,i)=>`<tr>
+      <td><input class="dso-name" type="text" maxlength="40" data-dso-field="name" data-index="${i}" value="${esc(o.name)}" aria-label="Navn på netselskab"></td>
+      <td><label class="picker dso-area"><select data-dso-field="area" data-index="${i}" aria-label="Prisområde"><option value="DK1"${o.area==='DK1'?' selected':''}>DK1</option><option value="DK2"${o.area==='DK2'?' selected':''}>DK2</option></select>${icon('down')}</label></td>
+      <td><label class="field"><input inputmode="decimal" maxlength="10" type="text" data-dso-field="summer" data-index="${i}" value="${writeNumber(o.summer,'unit')}" aria-label="Sommer nettarif 00–06"><span>kr.</span></label></td>
+      <td><label class="field"><input inputmode="decimal" maxlength="10" type="text" data-dso-field="winter" data-index="${i}" value="${writeNumber(o.winter,'unit')}" aria-label="Vinter nettarif 00–06"><span>kr.</span></label></td>
+      <td><button type="button" class="icon-btn danger" data-action="admin-del-dso" data-index="${i}" title="Slet netselskab" aria-label="Slet ${esc(o.name)}">${icon('delete',16)}</button></td>
+    </tr>`).join('');
+    tabBody=`<div class="admin-bar">
+      <span class="muted">Lavlast-nettarif (00–06) i kr./kWh inkl. moms. Sommer = apr–sep, vinter = okt–mar.</span>
+      <button type="button" class="btn secondary" data-action="admin-add-dso">${icon('plus',15)}Tilføj netselskab</button>
+    </div>
+    <div class="admin-table-wrap">
+      <table class="admin-table admin-dso-table">
+        <thead><tr><th scope="col">Netselskab</th><th scope="col">Område</th><th scope="col">Sommer</th><th scope="col">Vinter</th><th scope="col"></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  }
+
+  openDialog('Admin · Satser & Tariffer',`
+    <p class="admin-lead">Ændringer vises straks i beregneren og kan gemmes i <code>clever-rates.json</code> på GitHub.</p>
+    <div class="admin-tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="${adminTab==='clever'}" data-action="admin-tab" data-tab="clever">Clever-satser</button>
+      <button type="button" role="tab" aria-selected="${adminTab==='spot'}" data-action="admin-tab" data-tab="spot">Spot & Afgifter</button>
+      <button type="button" role="tab" aria-selected="${adminTab==='dso'}" data-action="admin-tab" data-tab="dso">Netselskaber</button>
+    </div>
+    <div id="adminLocalBanner" class="admin-banner"${hasLocalRates?'':' hidden'}>
+      <span>Lokale ændringer er aktive som forhåndsvisning.</span>
+      <button type="button" class="text-btn" data-action="admin-reset">Nulstil til GitHub</button>
+    </div>
+    ${tabBody}
     <div class="admin-repo">
       <label class="input-label">GitHub-repo (valgfrit, f.eks. <code>bruger/Ladeblik</code>)
         <input type="text" id="adminRepo" autocomplete="off" spellcheck="false" maxlength="100" value="${esc(rates.repo)}" placeholder="${esc(detectGitHubRepo()||'Auto-detekteres på GitHub Pages')}">
@@ -509,7 +764,7 @@ function adminDialog(targetYear=state.year){
     </div>`,true);
 
   updateAdminMeta();
-  $('adminYear').onchange=e=>adminDialog(+e.target.value);
+  if($('adminYear')) $('adminYear').onchange=e=>adminDialog(+e.target.value,adminTab);
   $('adminRepo').oninput=e=>{
     const val=e.target.value.trim();
     const ok=!val || /^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/.test(val);
@@ -519,47 +774,105 @@ function adminDialog(targetYear=state.year){
     saveLocalRates();
     updateAdminMeta();
   };
-  modal.querySelector('.admin-table').addEventListener('focusin',e=>{
-    if(e.target.matches('input')){ e.target.dataset.before=e.target.value; e.target.select(); }
-  });
-  modal.querySelector('.admin-table').addEventListener('input',e=>{
-    const field=e.target, kind=field.dataset.adminField;
-    if(!kind) return;
-    const type=kind==='surcharge'?'unit':'bill';
-    const val=readNumber(field.value,type), bad=Number.isNaN(val);
-    field.setAttribute('aria-invalid',String(bad));
-    if(bad){ field.title=problem(type); return; }
-    field.title='';
-    ensureRatesYear(adminYear)[kind][+field.dataset.index]=val;
-    saveLocalRates();
-    updateAdminMeta();
-    if(adminYear===state.year) refresh();
-  });
-  modal.querySelector('.admin-table').addEventListener('focusout',e=>{
-    const field=e.target, kind=field.dataset.adminField;
-    if(!kind) return;
-    const type=kind==='surcharge'?'unit':'bill';
-    if(field.getAttribute('aria-invalid')==='true'){
-      const original=readNumber(field.dataset.before||'',type);
-      if(!Number.isNaN(original)){
-        ensureRatesYear(adminYear)[kind][+field.dataset.index]=original;
-        saveLocalRates();
+  if(adminTab==='spot'){
+    const bindTax=(id,prop)=>{
+      const el=$(id);
+      if(!el) return;
+      el.oninput=()=>{
+        const val=readNumber(el.value,'unit'), bad=Number.isNaN(val);
+        el.setAttribute('aria-invalid',String(bad));
+        if(bad) return;
+        ensureRatesYear(adminYear)[prop]=val??0;
+        saveLocalRates(); updateAdminMeta();
         if(adminYear===state.year) refresh();
+      };
+      el.onblur=()=>{ el.removeAttribute('aria-invalid'); el.value=writeNumber(ensureRatesYear(adminYear)[prop],'unit'); };
+    };
+    bindTax('adminElafgift','elafgift');
+    bindTax('adminRefund','elafgiftRefund');
+    bindTax('adminEnerginet','energinet');
+  }
+  const tbl=modal.querySelector('.admin-table');
+  if(tbl){
+    tbl.addEventListener('focusin',e=>{
+      if(e.target.matches('input')){ e.target.dataset.before=e.target.value; e.target.select(); }
+    });
+    tbl.addEventListener('input',e=>{
+      const field=e.target;
+      if(field.dataset.adminField){
+        const kind=field.dataset.adminField, type=kind==='surcharge'?'unit':'bill';
+        const val=readNumber(field.value,type), bad=Number.isNaN(val);
+        field.setAttribute('aria-invalid',String(bad));
+        if(bad){ field.title=problem(type); return; }
+        field.title='';
+        ensureRatesYear(adminYear)[kind][+field.dataset.index]=val;
+        saveLocalRates(); updateAdminMeta();
+        if(adminYear===state.year) refresh();
+      } else if(field.dataset.adminSpot){
+        const area=field.dataset.adminSpot, val=readNumber(field.value,'unit'), bad=Number.isNaN(val);
+        field.setAttribute('aria-invalid',String(bad));
+        if(bad){ field.title=problem('unit'); return; }
+        field.title='';
+        ensureRatesYear(adminYear).spot[area][+field.dataset.index]=val;
+        saveLocalRates(); updateAdminMeta();
+        if(adminYear===state.year) refresh();
+      } else if(field.dataset.dsoField){
+        const idx=+field.dataset.index, prop=field.dataset.dsoField;
+        if(prop==='name'){
+          const name=field.value.trim();
+          field.setAttribute('aria-invalid',String(!name));
+          if(!name) return;
+          rates.dso[idx].name=name;
+        } else if(prop==='summer'||prop==='winter'){
+          const val=readNumber(field.value,'unit'), bad=val===null||Number.isNaN(val);
+          field.setAttribute('aria-invalid',String(bad));
+          if(bad) return;
+          rates.dso[idx][prop]=val;
+        }
+        saveLocalRates(); updateAdminMeta(); drawRawPanel(); refresh();
       }
-      toast('Tallet blev ikke gemt. '+problem(type));
-      field.removeAttribute('aria-invalid');
-      field.title='';
-    }
-    field.value=writeNumber(ensureRatesYear(adminYear)[kind][+field.dataset.index],type);
-  });
-  modal.querySelector('.admin-table').addEventListener('keydown',e=>{
-    const kind=e.target.dataset.adminField;
-    if(!kind||!['Enter','ArrowDown','ArrowUp'].includes(e.key)) return;
-    e.preventDefault();
-    const next=+e.target.dataset.index+(e.key==='ArrowUp'||e.shiftKey?-1:1);
-    const nextField=modal.querySelector('[data-admin-field="'+kind+'"][data-index="'+next+'"]');
-    if(nextField) nextField.focus(); else e.target.blur();
-  });
+    });
+    tbl.addEventListener('change',e=>{
+      if(e.target.dataset.dsoField==='area'){
+        rates.dso[+e.target.dataset.index].area=e.target.value==='DK1'?'DK1':'DK2';
+        saveLocalRates(); updateAdminMeta(); drawRawPanel(); refresh();
+      }
+    });
+    tbl.addEventListener('focusout',e=>{
+      const field=e.target;
+      if(field.dataset.adminField){
+        const kind=field.dataset.adminField, type=kind==='surcharge'?'unit':'bill';
+        if(field.getAttribute('aria-invalid')==='true'){
+          const original=readNumber(field.dataset.before||'',type);
+          if(!Number.isNaN(original)){ ensureRatesYear(adminYear)[kind][+field.dataset.index]=original; saveLocalRates(); if(adminYear===state.year) refresh(); }
+          toast('Tallet blev ikke gemt. '+problem(type));
+          field.removeAttribute('aria-invalid'); field.title='';
+        }
+        field.value=writeNumber(ensureRatesYear(adminYear)[kind][+field.dataset.index],type);
+      } else if(field.dataset.adminSpot){
+        const area=field.dataset.adminSpot;
+        if(field.getAttribute('aria-invalid')==='true'){
+          const original=readNumber(field.dataset.before||'','unit');
+          if(!Number.isNaN(original)){ ensureRatesYear(adminYear).spot[area][+field.dataset.index]=original; saveLocalRates(); if(adminYear===state.year) refresh(); }
+          toast('Tallet blev ikke gemt. '+problem('unit'));
+          field.removeAttribute('aria-invalid'); field.title='';
+        }
+        field.value=writeNumber(ensureRatesYear(adminYear).spot[area][+field.dataset.index],'unit');
+      } else if(field.dataset.dsoField==='summer'||field.dataset.dsoField==='winter'){
+        field.removeAttribute('aria-invalid');
+        field.value=writeNumber(rates.dso[+field.dataset.index][field.dataset.dsoField],'unit');
+      }
+    });
+    tbl.addEventListener('keydown',e=>{
+      const attr=e.target.dataset.adminField?'adminField':e.target.dataset.adminSpot?'adminSpot':null;
+      if(!attr||!['Enter','ArrowDown','ArrowUp'].includes(e.key)) return;
+      e.preventDefault();
+      const next=+e.target.dataset.index+(e.key==='ArrowUp'||e.shiftKey?-1:1);
+      const sel=attr==='adminField'?'[data-admin-field="'+e.target.dataset.adminField+'"][data-index="'+next+'"]':'[data-admin-spot="'+e.target.dataset.adminSpot+'"][data-index="'+next+'"]';
+      const nextField=modal.querySelector(sel);
+      if(nextField) nextField.focus(); else e.target.blur();
+    });
+  }
 }
 function updateAdminMeta(){
   const banner=$('adminLocalBanner');
@@ -594,6 +907,15 @@ function adminFillSub(){
   const label=kind==='subscriptionNoBox'?'Uden ladeboks':'Med ladeboks';
   toast(label+' sat til '+fmt(val)+' kr./md. for hele '+adminYear+'.');
 }
+async function adminFetchSpot(){
+  const data=await ensureLiveSpot(adminYear,true);
+  if(!data) return;
+  ensureRatesYear(adminYear).spot={DK1:data.DK1.slice(), DK2:data.DK2.slice()};
+  saveLocalRates();
+  adminDialog(adminYear,'spot');
+  if(adminYear===state.year) refresh();
+  toast('00–06 spotpriser for '+adminYear+' er hentet fra Energi Data Service.');
+}
 async function adminCopyJson(){
   const json=exportRates(rates);
   try{
@@ -611,7 +933,8 @@ function adminDownloadJson(){
 function adminResetLocal(){
   rates=cloneRates(baseRates);
   saveLocalRates();
-  adminDialog(adminYear);
+  adminDialog(adminYear,adminTab);
+  drawRawPanel();
   refresh();
   toast('Lokale satsændringer er nulstillet til GitHub-versionen.');
 }
@@ -660,7 +983,7 @@ function providerForm(id){
     e.preventDefault();
     const name=$('name').value.trim(), type=form.elements.type.value;
     if(!name) return invalid('name','Skriv et navn på udbyderen.');
-    if(['clever','clever one',...d().providers.filter(o=>o!==original).map(o=>o.name.toLowerCase())].includes(name.toLowerCase())) return invalid('name','Navnet er allerede i brug. Vælg et andet navn.');
+    if(['clever','clever one','rå elpris',...d().providers.filter(o=>o!==original).map(o=>o.name.toLowerCase())].includes(name.toLowerCase())) return invalid('name','Navnet er allerede i brug. Vælg et andet navn.');
     const rate=readNumber($('rate').value,type), fee=type==='unit'?readNumber($('fee').value,'bill')??0:0;
     if(Number.isNaN(rate)) return invalid('rate',problem(type));
     if(Number.isNaN(fee)) return invalid('fee',problem('bill'));
@@ -693,7 +1016,8 @@ function csv(){
     return '"'+String(v).replace(/^[=+@\-\t\r]/,s=>"'"+s).replaceAll('"','""')+'"';
   };
   const ry=currentRatesYear();
-  const providers=d().providers.map(p=>({...p,calc:comparison(d(),p,ry)}));
+  const allP=[currentRawProvider(),...d().providers];
+  const providers=allP.map(p=>({...p,calc:comparison(d(),p,ry)}));
   const rows=[['År','Måned','Opladet (kWh)','Betalt til Clever (kr.)','Clever (kr./kWh)',...providers.flatMap(p=>[
     p.name+(p.type==='unit'?' (kr./kWh)':' (kr./md.)'),p.name+' abonnement (kr.)',p.name+' i alt (kr.)','Besparelse med Clever ift. '+p.name+' (kr.)'])]];
   months.forEach((name,i)=>{
@@ -831,11 +1155,27 @@ document.addEventListener('click',e=>{
     if(e.clientX<r.left||e.clientY<r.top||e.clientX>r.right||e.clientY>r.bottom) modal.close();
   }
   switch(action){
-    case 'admin':adminDialog(state.year);break;
+    case 'admin':adminDialog(state.year,adminTab);break;
+    case 'admin-tab':adminDialog(adminYear,el.dataset.tab);break;
     case 'admin-fill-sub':adminFillSub();break;
+    case 'admin-fetch-spot':adminFetchSpot();break;
+    case 'admin-add-dso':{
+      const id='dso-'+Date.now().toString(36);
+      rates.dso.push({id,name:'Nyt netselskab',area:'DK1',summer:0.1,winter:0.1});
+      saveLocalRates(); adminDialog(adminYear,'dso'); drawRawPanel(); refresh();
+      break;
+    }
+    case 'admin-del-dso':{
+      const idx=+el.dataset.index;
+      if(rates.dso.length<=1){ toast('Der skal være mindst ét netselskab.'); break; }
+      rates.dso.splice(idx,1);
+      saveLocalRates(); adminDialog(adminYear,'dso'); drawRawPanel(); refresh();
+      break;
+    }
     case 'admin-copy':adminCopyJson();break;
     case 'admin-download':adminDownloadJson();break;
     case 'admin-reset':adminResetLocal();break;
+    case 'fetch-spot':ensureLiveSpot(state.year,true);break;
     case 'reset-bill':{
       const idx=+el.dataset.index;
       d().bill[idx]=null;
@@ -880,7 +1220,7 @@ if(!demo) window.addEventListener('storage',e=>{
 });
 render();
 fetchRemoteRates();
-if(location.hash==='#admin') adminDialog(state.year);
+if(location.hash==='#admin') adminDialog(state.year,'clever');
 
 // A browser may restore a previous page from its back-forward cache.
 window.addEventListener('pageshow',event=>{

@@ -4,9 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  seedData, exampleData, emptyYear, emptyRatesYear, hasContent, readNumber, comparison,
+  RAW_ID, seedData, exampleData, emptyYear, emptyRatesYear, hasContent, readNumber, comparison,
   summary, effective, readBackup, exportBackup, clearYear, mergeYears, otherCost,
-  autoBill, resolvedBill, readRates, exportRates, validateRates
+  autoBill, resolvedBill, readRates, exportRates, validateRates, defaultDsoList, rawBreakdown, rawProvider
 } = require('./model.js');
 const build = require('./build.cjs');
 
@@ -153,4 +153,55 @@ test('clever-rates.json er gyldig og kan rundtur-eksporteres', () => {
   assert.deepEqual(readRates(exportRates(parsed)), parsed);
   assert.throws(() => validateRates({ version: 2, years: {} }));
   assert.throws(() => validateRates({ version: 1, repo: 'ugyldig', years: {} }));
+});
+
+test('Rå elpris: 00–06 spot, nettarif, tillæg, afgifter/refusion og udeladning med månedsoverskrivning', () => {
+  const ry = emptyRatesYear();
+  ry.subscription[0] = 799;
+  ry.surcharge[0] = 0.1;
+  ry.elafgift = 0.9;
+  ry.elafgiftRefund = 0.89;
+  ry.energinet = 0.1688;
+  ry.spot.DK2[0] = 1.0; // inkl. moms
+  ry.spot.DK2[1] = 1.0;
+  ry.spot.DK1[0] = 0.8;
+
+  const y = emptyYear();
+  y.kwh[0] = 300;
+  y.kwh[1] = 300;
+  y.selected = RAW_ID;
+  y.raw.area = 'DK2';
+  y.raw.dsoId = 'radius'; // 0.1327
+  y.raw.markup = 0.05;
+  y.raw.refund = false;
+  y.raw.publicPct = 20;
+  y.raw.publicPrice = 3.99;
+  // Overskriv februar til 50% udeladning til 4,50 kr./kWh
+  y.raw.monthPublicPct[1] = 50;
+  y.raw.monthPublicPrice[1] = 4.5;
+
+  const dso = defaultDsoList();
+  const bJan = rawBreakdown(y, 0, ry, dso);
+  // Hjemme: 1.0 + 0.1327 + 0.05 + (0.1688 + 0.90) = 2.2515
+  assert.equal(Math.round(bJan.home * 10000) / 10000, 2.2515);
+  // Blended (80% hjemme + 20% à 3.99): 2.2515*0.8 + 3.99*0.2 = 2.5992
+  assert.equal(bJan.blended, 2.5992);
+
+  // Med elafgiftsrefusion (-0.89)
+  y.raw.refund = true;
+  const bJanRef = rawBreakdown(y, 0, ry, dso);
+  // Hjemme: 2.2515 - 0.89 = 1.3615
+  assert.equal(Math.round(bJanRef.home * 10000) / 10000, 1.3615);
+
+  // Februar bruger månedens egen ude-% (50%) og ude-pris (4,50)
+  const bFebRef = rawBreakdown(y, 1, ry, dso);
+  assert.equal(bFebRef.pct, 50);
+  assert.equal(bFebRef.pubPrice, 4.5);
+  assert.equal(bFebRef.blended, 2.9308);
+
+  // Clever-regningen påvirkes IKKE af udeladning (stadig 799 + 300*0,1 = 829 kr.)
+  const rp = rawProvider(y, ry, dso);
+  const cmp = comparison(y, rp, ry);
+  assert.equal(cmp.rows[0].clever, 82900);
+  assert.equal(cmp.rows[0].alt, Math.round(300 * bJanRef.blended * 100));
 });

@@ -29,7 +29,9 @@ Denne fork tilføjer automatisk beregning af månedens Clever-regning ud fra må
 
 - **Central satsfil på GitHub:** Alle månedlige satser ligger i [`clever-rates.json`](clever-rates.json) i roden af repoet, så alle kan opdatere satserne via commit eller Pull Request på GitHub. På GitHub Pages hentes filen automatisk ved indlæsning, så opdateringer slår igennem med det samme.
 - **Manuel overskrivning:** Indtast blot dine kWh, så beregnes Clever-beløbet automatisk (markeret med `Auto`). Du kan stadig overskrive et beløb manuelt for enkelte måneder og klikke **↺ Auto** for at vende tilbage.
-- **Admin-modul:** Klik på **Satser** i toppen (eller åbn `#admin`) for at redigere abonnement og energitillæg pr. år og måned, se live-forhåndsvisning i beregneren og kopiere/downloade den opdaterede `clever-rates.json` eller åbne filen direkte til redigering på GitHub.
+- **Admin-modul:** Klik på **Satser** i toppen (eller åbn `#admin`) for at redigere abonnement (med/uden ladeboks), energitillæg, 00–06 spotpriser/afgifter og netselskaber, se live-forhåndsvisning i beregneren og kopiere/downloade den opdaterede `clever-rates.json` eller åbne filen direkte til redigering på GitHub.
+- **Sammenligning med Rå elpris (00–06 + udeladning):** Vælg **Rå elpris** i sammenligningen for at sammenligne Clever One med hjemmeladning til gennemsnitlig 00–06 spotpris (hentet fra Energi Data Service for DK1/DK2) + valgt netselskabs lavlast-nettarif + Energinet-tariffer + elafgift (evt. minus elafgiftsrefusion) + elselskabets tillæg (alt inkl. moms). Sæt en fælles procent og pris for udeladning (standard `3,99 kr./kWh`) i toppen, og ret evt. enkeltmåneder direkte i tabellen. Udeladning påvirker kun Rå elpris, da det er inkluderet i Clever One.
+- **Automatisk opdatering af spotpriser:** En månedlig GitHub Action (`.github/workflows/update-spot-prices.yml`) henter automatisk opdaterede 00–06 spotpriser ind i `clever-rates.json`.
 
 ## Brug dine egne tal
 
