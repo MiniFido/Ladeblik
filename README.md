@@ -1,12 +1,12 @@
 <p align="center">
-  <a href="https://wantedlange.github.io/Ladeblik/"><img src="Ladeblik.jpg" width="720" alt="Ladeblik – Kan Clever betale sig?"></a>
+  <a href="https://minifido.github.io/Ladeblik/"><img src="Ladeblik.jpg" width="720" alt="Ladeblik – Kan Clever betale sig?"></a>
 </p>
 
 <h1 align="center">Ladeblik</h1>
 <p align="center">
-  <strong><a href="https://wantedlange.github.io/Ladeblik/">Åbn beregneren</a></strong> ·
-  <a href="https://wantedlange.github.io/Ladeblik/?demo=1">Prøv et eksempel</a> ·
-  <a href="https://wantedlange.github.io/Ladeblik/#admin">Admin / Satser</a>
+  <strong><a href="https://minifido.github.io/Ladeblik/">Åbn beregneren</a></strong> ·
+  <a href="https://minifido.github.io/Ladeblik/?demo=1">Prøv et eksempel</a> ·
+  <a href="https://minifido.github.io/Ladeblik/#admin">Admin / Satser</a>
 </p>
 
 Hvor meget betaler du egentlig for en kWh med Clever One? Indtast dit forbrug og din regning for hver måned. Ladeblik regner din kWh-pris ud og viser, hvad det samme forbrug ville have kostet hos de udbydere, du vælger.

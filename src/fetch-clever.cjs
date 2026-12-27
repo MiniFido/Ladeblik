@@ -37,7 +37,7 @@ function parseCleverSurcharges(html) {
 
 async function fetchCleverSurcharges() {
   const res = await fetch(URL, {
-    headers: { 'User-Agent': 'Ladeblik-Rates-Updater/1.0 (+https://github.com/WantedLange/Ladeblik)' }
+    headers: { 'User-Agent': 'Ladeblik-Rates-Updater/1.0 (+https://github.com/MiniFido/Ladeblik)' }
   });
   if (!res.ok) throw new Error(`clever.dk HTTP ${res.status}`);
   return parseCleverSurcharges(await res.text());
